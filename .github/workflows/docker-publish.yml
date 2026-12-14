@@ -46,7 +46,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
 
       - name: Build and push API image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/api/Dockerfile
@@ -68,7 +68,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
 
       - name: Build and push web image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/web/Dockerfile

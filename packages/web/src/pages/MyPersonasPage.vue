@@ -315,14 +315,14 @@ onMounted(load)
                   class="absolute right-0 top-full z-20 mt-1 w-60 rounded-md border border-border bg-background p-1 shadow-lg"
                 >
                   <template v-if="confirmDeleteId !== agent.id">
-                    <button type="button" role="menuitem" data-action="export-markdown" class="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportMarkdown(agent)">
+                    <button type="button" role="menuitem" data-action="export-markdown" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportMarkdown(agent)">
                       Export persona.md
                     </button>
-                    <button type="button" role="menuitem" data-action="export-bundle" class="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportBundle(agent)">
+                    <button type="button" role="menuitem" data-action="export-bundle" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportBundle(agent)">
                       Export bundle (JSON)
                     </button>
                     <hr class="my-1 border-border" />
-                    <button type="button" role="menuitem" data-action="delete-item" class="block w-full rounded px-2 py-1.5 text-left text-sm text-destructive hover:bg-muted" @click="askDelete(agent.id)">
+                    <button type="button" role="menuitem" data-action="delete-item" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm text-destructive hover:bg-muted" @click="askDelete(agent.id)">
                       Delete persona…
                     </button>
                   </template>
