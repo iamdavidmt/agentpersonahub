@@ -10,7 +10,7 @@ await build({
   entryPoints: ['src/lambda.ts'],
   bundle: true,
   platform: 'node',
-  target: 'node20',
+  target: 'node26',
   format: 'esm',
   outfile: 'dist/lambda.mjs',
   external: ['@aws-sdk/*'],

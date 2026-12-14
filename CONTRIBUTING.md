@@ -4,9 +4,10 @@ Thanks for your interest in Agent Persona Hub.
 
 ## Setup
 
-Prerequisites: Docker (with the Compose plugin) and Node 20+/pnpm 9+
-(`.nvmrc` pins the Node version; corepack selects pnpm from
-`package.json`).
+Prerequisites: Docker (with the Compose plugin) and Node 26+/pnpm 9+
+(`.nvmrc` pins the Node version; `package.json`'s `packageManager`
+field pins pnpm 9.14.4 — install it with `npm i -g pnpm@9.14.4`, as
+Node 26 no longer bundles corepack).
 
 ```sh
 pnpm install

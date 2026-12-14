@@ -1,7 +1,7 @@
 # Agent Persona Hub web UI — static build served by nginx.
 # Build context is the repo root (pnpm workspace); see docker-compose.yml.
-FROM node:20-bookworm-slim AS builder
-RUN corepack enable
+FROM node:26-bookworm-slim AS builder
+RUN npm install -g pnpm@9.14.4
 WORKDIR /app
 
 # Manifests first so the install layer caches independently of source changes.

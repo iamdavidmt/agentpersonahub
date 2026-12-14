@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@agenthub/shared": "workspace:*",
-
     "clsx": "^2.1.1",
     "lucide-vue-next": "^0.468.0",
     "tailwind-merge": "^2.5.5",
@@ -22,7 +21,7 @@
   },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.15",
-    "@types/node": "^22.10.1",
+    "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^5.2.1",
     "@vue/test-utils": "^2.4.6",
     "autoprefixer": "^10.4.20",

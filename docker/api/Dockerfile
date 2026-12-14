@@ -1,7 +1,7 @@
 # Agent Persona Hub API (REST + MCP) — production image.
 # Build context is the repo root (pnpm workspace); see docker-compose.yml.
-FROM node:20-bookworm-slim AS builder
-RUN corepack enable
+FROM node:26-bookworm-slim AS builder
+RUN npm install -g pnpm@9.14.4
 WORKDIR /app
 
 # Manifests first so the install layer caches independently of source changes.
@@ -23,7 +23,7 @@ RUN pnpm --filter @agenthub/shared build \
  && pnpm --filter @agenthub/api exec tsc -p tsconfig.build.json \
  && pnpm --filter @agenthub/api deploy --prod /prod/api
 
-FROM node:20-alpine AS runner
+FROM node:26-alpine AS runner
 ENV NODE_ENV=production PORT=3001
 WORKDIR /app
 COPY --from=builder /prod/api ./

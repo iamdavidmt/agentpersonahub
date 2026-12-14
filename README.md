@@ -85,7 +85,7 @@ docker run -d --name agenthub-api -p 3001:3001 -e STORAGE=memory \
 
 ## Run from source (local)
 
-Prerequisites: Docker (with the Compose plugin). Node 20+/pnpm 9+ are
+Prerequisites: Docker (with the Compose plugin). Node 26+/pnpm 9+ are
 only needed for host-side development (see below).
 
 A single command builds and starts the whole stack in Docker — web UI,
