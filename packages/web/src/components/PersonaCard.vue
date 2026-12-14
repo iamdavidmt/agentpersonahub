@@ -70,7 +70,7 @@ function onFocusOut(event: FocusEvent): void {
           type="button"
           role="menuitem"
           :data-copy-kind="option.kind"
-          class="block w-full rounded px-2 py-1.5 text-left hover:bg-muted"
+          class="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-muted"
           @click.stop.prevent="copyKind(option.kind)"
         >
           <span class="block text-sm font-medium">{{ option.label }}</span>

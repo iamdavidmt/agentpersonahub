@@ -334,11 +334,11 @@ function downloadZip(format: PersonaExportFormat): void {
             >@{{ agent.username }}</RouterLink>
             <span v-if="agent.revision !== undefined" class="font-mono">
               Revision {{ agent.revision }}
-              <span v-if="isViewingLatest" class="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">latest</span>
+              <span v-if="isViewingLatest" class="rounded-lg bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">latest</span>
             </span>
             <span v-if="agent.licence" class="font-mono">{{ agent.licence }}</span>
             <span v-if="agent.category" class="capitalize">{{ agent.category }}</span>
-            <span v-if="agent.persona?.role?.title" class="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{{ agent.persona.role.title }}</span>
+            <span v-if="agent.persona?.role?.title" class="rounded-lg bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{{ agent.persona.role.title }}</span>
           </div>
           <div v-if="latestRevision !== undefined" data-testid="persona-revisions" class="mt-3 flex flex-wrap items-center gap-1.5 text-sm">
             <span class="text-muted-foreground">Revisions:</span>
@@ -389,7 +389,7 @@ function downloadZip(format: PersonaExportFormat): void {
                 type="button"
                 role="menuitem"
                 :data-install-kind="option.kind"
-                class="block w-full rounded px-2 py-1.5 text-left hover:bg-muted"
+                class="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-muted"
                 @click="copyInstallKind(option.kind)"
               >
                 <span class="block text-sm font-medium">{{ option.label }}</span>
@@ -423,12 +423,12 @@ function downloadZip(format: PersonaExportFormat): void {
               role="menu"
               class="absolute right-0 z-20 mt-1 w-52 rounded-md border border-border bg-background p-1 shadow-lg"
             >
-              <button type="button" role="menuitem" class="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportMarkdown">Export persona.md</button>
-              <button type="button" role="menuitem" class="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportBundle">Export complete bundle</button>
-              <button type="button" role="menuitem" class="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" @click="downloadZip('universal')">Universal bundle (.zip)</button>
-              <button type="button" role="menuitem" class="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" @click="downloadZip('opencode')">OpenCode bundle (.zip)</button>
-              <button type="button" role="menuitem" class="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" @click="downloadZip('openclaw')">OpenClaw bundle (.zip)</button>
-              <button type="button" role="menuitem" class="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted" @click="downloadZip('kilo')">Kilo Code bundle (.zip)</button>
+              <button type="button" role="menuitem" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportMarkdown">Export persona.md</button>
+              <button type="button" role="menuitem" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportBundle">Export complete bundle</button>
+              <button type="button" role="menuitem" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="downloadZip('universal')">Universal bundle (.zip)</button>
+              <button type="button" role="menuitem" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="downloadZip('opencode')">OpenCode bundle (.zip)</button>
+              <button type="button" role="menuitem" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="downloadZip('openclaw')">OpenClaw bundle (.zip)</button>
+              <button type="button" role="menuitem" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="downloadZip('kilo')">Kilo Code bundle (.zip)</button>
             </div>
           </div>
 
@@ -450,7 +450,7 @@ function downloadZip(format: PersonaExportFormat): void {
               <button
                 type="button"
                 role="menuitem"
-                class="block w-full rounded px-2 py-1.5 text-left text-sm text-destructive hover:bg-muted"
+                class="block w-full rounded-lg px-2 py-1.5 text-left text-sm text-destructive hover:bg-muted"
                 @click="remove"
               >
                 Delete
@@ -521,7 +521,7 @@ function downloadZip(format: PersonaExportFormat): void {
               <li v-for="item in navItems" :key="item.id">
                 <a
                   :href="`#${item.id}`"
-                  class="block rounded px-2 py-1"
+                  class="block rounded-lg px-2 py-1"
                   :class="activeSection === item.id ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'"
                 >{{ item.label }}</a>
               </li>
@@ -665,7 +665,7 @@ function downloadZip(format: PersonaExportFormat): void {
                     role="treeitem"
                     :aria-selected="selectedFile === path"
                     :title="path"
-                    class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left font-mono text-xs hover:bg-muted"
+                    class="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left font-mono text-xs hover:bg-muted"
                     :class="selectedFile === path ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground'"
                     @click="selectedFile = path"
                   >

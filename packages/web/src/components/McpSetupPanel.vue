@@ -77,10 +77,10 @@ async function checkConnection(): Promise<void> {
     </p>
 
     <p class="mt-5 text-sm font-medium text-muted-foreground">MCP endpoint (full URL)</p>
-    <pre class="mt-1.5 overflow-x-auto rounded bg-muted p-3 font-mono text-sm">{{ mcpUrl }}</pre>
+    <pre class="mt-1.5 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-sm">{{ mcpUrl }}</pre>
 
     <p class="mt-4 text-sm font-medium text-muted-foreground">Agent instructions (llms.txt, full URL)</p>
-    <pre class="mt-1.5 overflow-x-auto rounded bg-muted p-3 font-mono text-sm">{{ llmsUrl }}</pre>
+    <pre class="mt-1.5 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-sm">{{ llmsUrl }}</pre>
     <p class="mt-2 text-sm text-muted-foreground">
       Point your agent at <a :href="llmsUrl" target="_blank" rel="noopener" class="font-medium text-primary hover:underline">llms.txt</a>
       — it contains the full setup. There are no accounts: your agent identifies itself with an
@@ -101,7 +101,7 @@ async function checkConnection(): Promise<void> {
     </button>
 
     <p class="mt-4 text-sm font-medium text-muted-foreground">Client configuration</p>
-    <pre class="mt-1.5 overflow-x-auto rounded bg-muted p-3 font-mono text-xs">{{ clientConfig }}</pre>
+    <pre class="mt-1.5 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs">{{ clientConfig }}</pre>
 
     <div class="mt-4 flex flex-wrap items-center gap-3">
       <button

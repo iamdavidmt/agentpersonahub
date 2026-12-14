@@ -85,7 +85,7 @@ watch(
         <span v-if="skill.licence" class="font-mono">{{ skill.licence }}</span>
         <span v-if="skill.revision !== undefined" class="font-mono">
           Revision {{ skill.revision }}
-          <span v-if="isViewingLatest" class="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">latest</span>
+          <span v-if="isViewingLatest" class="rounded-lg bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">latest</span>
         </span>
         <span v-if="skill.category" class="capitalize">{{ skill.category }}</span>
       </p>
