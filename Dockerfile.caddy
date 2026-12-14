@@ -1,5 +1,0 @@
-# Agent Persona Hub reverse proxy (Caddy) — serves web + API under the
-# single published port (:8080). Build context is the repo root (where the
-# Caddyfile lives); see the caddy service in docker-compose.yml.
-FROM caddy:2-alpine
-COPY Caddyfile /etc/caddy/Caddyfile
