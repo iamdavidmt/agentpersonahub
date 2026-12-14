@@ -1,0 +1,390 @@
+# Agent Persona Hub
+
+**Create once. Manage centrally. Distribute everywhere.**
+
+A self-hosted registry for creating, managing, versioning and
+distributing AI personas and reusable skills.
+
+> **Current focus (local-first):** the app runs locally against DynamoDB
+> Local (docker), and exposes an MCP server that agents can connect to.
+> There are no user accounts: callers identify themselves with a
+> self-declared username that is recorded in an audit log of every change
+> (attribution only — see [SECURITY.md](SECURITY.md) before exposing an
+> instance to a network you don't trust). The same DynamoDB single-table
+> design runs locally and in AWS.
+
+## Screenshots
+
+| ![Home page](docs/screenshots/home.png) | ![Persona list](docs/screenshots/personas.png) |
+|---|---|
+| ![Persona profile](docs/screenshots/persona-detail.png) | ![Integrate via MCP](docs/screenshots/integrate.png) |
+
+Screenshots use mock data (three personas and three skills created
+through the REST API against an empty in-memory registry).
+
+## Quick start: pulled Docker images
+
+No clone, no build, no Node — pull the published images and run the
+whole stack. Save this as `docker-compose.yml` anywhere and run
+`docker compose up -d`:
+
+```yaml
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:1.18.0
+    user: "0:0"
+    command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data"
+    ports: ["8000:8000"]
+    volumes: ["dynamodb-data:/home/dynamodblocal/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8000/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    image: ghcr.io/iamdavidmt/agentpersonahub/api:latest
+    environment:
+      STORAGE: dynamo
+      DYNAMODB_ENDPOINT: http://dynamodb:8000
+      PORT: "3001"
+    ports: ["3001:3001"]
+    depends_on:
+      dynamodb:
+        condition: service_healthy
+
+  web:
+    image: ghcr.io/iamdavidmt/agentpersonahub/web:latest
+    ports: ["5173:80"]
+    depends_on: [api]
+
+volumes:
+  dynamodb-data:
+```
+
+Then open <http://localhost:5173> (web UI), <http://localhost:3001/health>
+(API), and point your agent at the MCP endpoint
+<http://localhost:3001/mcp> — or give it <http://localhost:3001/llms.txt>
+for full connection instructions. Data persists in the
+`dynamodb-data` volume (`docker compose down -v` wipes it; the app
+starts empty the first time). The prebuilt web image points the
+browser at `http://localhost:3001`, so open the UI from the machine
+running Docker; from another machine, rebuild the web image with
+`--build-arg VITE_API_URL=http://YOUR-HOST:3001` instead (see
+`docker/web/Dockerfile`).
+
+**Lightest option (agents/MCP only, no web UI):** a single API
+container with the in-memory registry — nothing else to run, data
+resets on restart:
+
+```sh
+docker run -d --name agenthub-api -p 3001:3001 -e STORAGE=memory \
+  ghcr.io/iamdavidmt/agentpersonahub/api:latest
+# MCP: http://localhost:3001/mcp   Instructions: http://localhost:3001/llms.txt
+```
+
+## Run from source (local)
+
+Prerequisites: Docker (with the Compose plugin). Node 20+/pnpm 9+ are
+only needed for host-side development (see below).
+
+A single command builds and starts the whole stack in Docker — web UI,
+API/MCP, and DynamoDB Local (`pnpm install` first is only needed for
+host-side development below):
+
+```sh
+pnpm start     # docker compose up --build (all three services)
+```
+
+Equivalently, by hand: `docker compose up --build`. Stop with Ctrl+C, or
+`docker compose down` in detached mode.
+
+All three services live in the root `docker-compose.yml` (Dockerfiles in
+`docker/api/` and `docker/web/`; the web bundle is built with
+`VITE_API_URL=http://localhost:3001` since the browser reaches the API via
+the host-mapped port). Data persists in the `dynamodb-data` volume. On
+first start the API creates the `agenthub` table (single-table schema in
+`packages/api/src/db/keys.ts`) and starts **empty** — no personas or
+skills are seeded; restarts reuse existing data. To wipe everything:
+delete the table (or `docker compose down -v`) and restart.
+
+Prefer the hot-reloading host dev servers? Start only the database with
+`docker compose up -d dynamodb`, then `pnpm dev` on the host.
+
+The full stack (Docker or `pnpm dev`) gives you:
+
+| Service | URL |
+|---|---|
+| Web UI | http://localhost:5173 |
+| API (REST) | http://localhost:3001/health |
+| **MCP server** | **http://localhost:3001/mcp** (Streamable HTTP) |
+
+No Docker handy? Run just the API with the in-memory registry instead
+(starts empty; data resets on restart; no web UI):
+
+```sh
+STORAGE=memory pnpm --filter @agenthub/api dev
+```
+
+Local mode specifics:
+
+- **DynamoDB Local storage.** Personas/skills live in DynamoDB Local
+  (`packages/api/src/store/dynamo.ts`, single-table design from
+  `db/keys.ts`) and survive API restarts. If DynamoDB Local is not running
+  the API exits with a hint; use `STORAGE=memory` for an empty in-memory
+  registry (`store/registry.ts`) with no database at all. (Demo seed content
+  exists only as a test fixture via `createSeededRegistry`; local dev starts
+  with no personas or skills.)
+- **No accounts — username identity.** Callers declare a username with the
+  `X-Username` header (REST and HTTP MCP; `AGENTHUB_USERNAME` env for stdio
+  MCP; default `anonymous`). The web UI sends the name from its “Acting as”
+  field (stored in localStorage, default `localdev`). Items are stamped with
+  their creator username and every mutation is appended to the audit log
+  (`GET /audit`, web UI at `/audit`) under the caller username. It is
+  attribution only: anyone can read and change any item.
+
+Run services individually:
+
+```sh
+pnpm --filter @agenthub/api dev        # API + MCP on :3001 (watch mode)
+pnpm --filter @agenthub/api local      # API + MCP on :3001 (no watch)
+pnpm --filter @agenthub/web dev        # Web UI on :5173
+pnpm --filter @agenthub/api mcp:stdio  # MCP over stdio (spawned by agent harnesses)
+```
+
+All configuration variables (`STORAGE`, `DYNAMODB_*`, `PORT`,
+`WEB_ORIGIN`, `AGENTHUB_USERNAME`, `RATE_LIMIT_*`, `VITE_API_URL`) are
+listed with defaults in `packages/api/.env.example` and
+`packages/web/.env.example`.
+
+## MCP server
+
+Agents and MCP clients connect to Agent Persona Hub over **Streamable HTTP**:
+
+```
+http://localhost:3001/mcp
+```
+
+Tools exposed:
+
+| Tool | Description |
+|---|---|
+| `list_agents` | Personas (or `scope: "mine"` for yours), with optional search/tag/category |
+| `get_agent` | Read one persona by `id`, or creator `username` + `slug` |
+| `create_agent` | Create a persona stamped with the caller username as creator |
+| `update_agent` | Update a persona (content-changing saves bump `revision` and snapshot it; audit-logged) |
+| `delete_agent` | Delete a persona (audit-logged) |
+| `get_agent_persona` | Export a persona as a portable persona bundle |
+| `import_agent_persona` | Create a persona from a portable persona bundle |
+| `list_personas` | Persona distribution list (category/tag/author filters) |
+| `search_personas` | Search personas by name/description/role/tags/expertise |
+| `get_persona` | Read one canonical persona (optional `revision`) |
+| `get_persona_file` | Read one file from a persona bundle (e.g. adapter output) |
+| `get_persona_bundle` | Export a persona bundle (`universal`, `opencode`, `openclaw` or `kilo`) |
+| `list_skills` | Skills (or `scope: "mine"`), with search/tag/category |
+| `get_skill` | Read one skill by `id`, or creator `username` + `slug` |
+| `create_skill` | Create a reusable skill stamped with the caller username as creator |
+| `update_skill` | Update a skill (versioned on save, like personas; audit-logged) |
+| `delete_skill` | Delete a skill (audit-logged) |
+
+**Agent instructions:** `GET /llms.txt` on the API serves plain-text
+instructions an AI agent can follow to connect and use this MCP server.
+As its first step after connecting, llms.txt (like the MCP server's
+initialize instructions and the `get_started` prompt) tells the agent to
+read the official **Using Agent Persona Hub** skill — handle
+`agenthub/using-agent-persona-hub` — by calling
+`get_skill` with that username/slug. Note: on a fresh local instance
+that skill does **not** exist yet (local dev starts empty; the skill is
+only seeded in the demo/test fixture registry via
+`ensureAgentHubMcpSkill`/`seedRegistry`), so `get_skill` returns 404
+there and llms.txt tells the agent to continue with the llms.txt
+instructions directly as the fallback. Give your agent the **full**
+llms.txt URL for whichever host it
+can reach: `http://localhost:3001/llms.txt` only when the agent runs on this
+same machine; over a LAN use this machine's IP (e.g.
+`http://192.168.1.42:3001/llms.txt`, MCP at `…:3001/mcp`); when deployed use
+your public host (`https://your-host/llms.txt`). The home page's MCP section
+has a **Custom host** field that builds these full URLs (and a ready-to-paste
+client config) for you, and llms.txt itself prints both full URLs explicitly.
+
+Personas are also exposed as read-only MCP resources
+(`personas://catalog`, `personas://<slug>/manifest|persona|identity|personality|audience|instructions`)
+and prompts (`get_started`, `load_persona`) — see
+[`docs/persona-spec.md`](docs/persona-spec.md#6-mcp-distribution).
+
+Everything created through MCP is immediately visible in the web UI and REST
+API (same registry), and vice versa. There is no private/public distinction:
+every item is returned by listings and by-slug lookups alike.
+
+### Example MCP client configuration
+
+Generic (any MCP client that supports remote Streamable HTTP servers):
+
+```json
+{
+  "mcpServers": {
+    "agenthub": {
+      "url": "http://localhost:3001/mcp"
+    }
+  }
+}
+```
+
+stdio alternative (storage follows `STORAGE`/`DYNAMODB_ENDPOINT`; with
+neither set each spawned process gets its own empty in-memory registry —
+prefer the HTTP endpoint when the dev server is running, or set
+`DYNAMODB_ENDPOINT=http://localhost:8000` to share the local database):
+
+```json
+{
+  "mcpServers": {
+    "agenthub": {
+      "command": "pnpm",
+      "args": ["--filter", "@agenthub/api", "mcp:stdio"]
+    }
+  }
+}
+```
+
+### Try it with curl
+
+```sh
+# tools/list
+curl -s http://localhost:3001/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+
+# list personas
+curl -s http://localhost:3001/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_agents","arguments":{}}}'
+```
+
+An automated end-to-end test (`packages/api/tests/mcp/http.test.ts`) connects
+a real MCP client over HTTP, creates a persona through MCP, and asserts it is
+visible over REST.
+
+## REST API (local)
+
+| Endpoint | Description |
+|---|---|
+| `GET /` | Service info (including MCP path and username header) |
+| `GET /health` | `{ "status": "ok" }` |
+| `GET /agents?search=&tag=&category=` | Personas |
+| `GET /agents?scope=mine` | Items created with the caller's `X-Username` |
+| `GET /agents/:username/:slug` | Persona detail (latest revision) |
+| `GET /agents/:username/:slug/:revisionRef` | Persona at a referenced revision: `latest` or a revision number (e.g. `/2`, `/v2`) |
+| `GET /skills/:username/:slug/:revisionRef` | Skill at a referenced revision (same) |
+| `POST /agents` | Create persona (creator = `X-Username`) |
+| `PUT /agents/:id` / `DELETE /agents/:id` | Update/delete a persona (any caller; audit-logged) |
+| `GET /agents/:id/revisions` | Revision history — one snapshot per content-changing save (any caller) |
+| `GET /skills/:id/revisions` | Same for skills |
+| `GET /agents/:id/persona/export?format=bundle\|markdown\|manifest\|manifest-yaml\|zip\|opencode\|openclaw\|kilo&revision=latest\|<n>` | Export the portable persona bundle (at a referenced revision) |
+| `POST /agents/import` | Create a persona from a persona bundle (`{files}`, `{markdown}` or `{manifest}`) |
+| `GET /skills…` | Same shape for skills under `/skills` |
+| `GET /audit?username=&entityType=&limit=` | Audit log: who (username) created/updated/deleted what, newest first |
+| `POST /mcp` | MCP Streamable HTTP endpoint |
+
+An item may carry an optional `licence` (`MIT`, `Apache-2.0`, `GPL-3.0`,
+`CC-BY-4.0`, `CC-BY-SA-4.0`, `CC0-1.0`) as metadata — there is no publish
+step and no released versions.
+
+**Every content-changing save is versioned**: personas and skills carry a
+`revision` number (1 on creation, bumped by any save via UI or MCP that
+changes content) with an immutable snapshot per revision, listed at
+`GET /agents/:id/revisions` / `GET /skills/:id/revisions` (any caller).
+Reference the revision you want with a trailing `/latest` or `/<number>`
+segment on the web/REST detail URLs (the detail pages have a revision
+picker; bare URLs mean latest), `?revision=` on persona export, or the
+optional MCP `revision` argument on the `get_*` tools.
+Every create/update/delete is also appended to the audit log under the
+caller's username (`GET /audit`).
+
+## Personas
+
+A **persona** is who it serves, and how it thinks, behaves
+and communicates — deliberately separate from skills (what it can do),
+tools/MCP (what it can access) and any harness (where it runs). Personas have
+structured optional sections (identity, role, purpose, personality,
+**audience**, communication, expertise, values, decision-making, behaviour,
+boundaries, collaboration, examples); personality and expertise are distinct
+sections. The legacy flat persona fields are still accepted and migrated
+automatically.
+
+Personas are portable: export produces `persona.md` (YAML frontmatter +
+Markdown sections, the human/agent-readable entry point) plus a
+machine-readable `manifest.json` (universal exports also include
+`manifest.yaml`, per-section fragments and adapter files). Import
+accepts either file (manifest wins when both are present) and creates
+a persona without losing structure.
+My Personas has a guided editor (essentials required, persona sections
+collapsed/optional), a live `persona.md` preview, edit-in-place, and
+import/export. Persona profiles present the persona as scannable cards with
+sticky section navigation, a header with avatar/username/revision/licence, an
+**Edit Persona** editor page (per-section save), and a **Source** tab showing
+the actual `persona.md`/`manifest.json`. See [`docs/personas.md`](docs/personas.md)
+for the format, assessment and remaining limitations (notably: no
+LLM-assisted generation wired up yet — the structured sections are the seam
+for it).
+
+## Repository layout
+
+```
+packages/
+  shared/   Types + constants (licences, categories) shared by api/web
+  api/      Hono.js API: REST handlers, DynamoDB (`store/dynamo.ts`) and
+            in-memory (`store/registry.ts`) registries behind one async
+            `Registry` interface (selected by `store/factory.ts`),
+            identity (X-Username) + rate-limit middleware, MCP server + stdio entry
+  web/      Vue 3 + Vite UI (shadcn-vue styling, Tailwind)
+docker/     Dockerfiles for the API and web images (see docker-compose.yml)
+docs/       Persona format, distribution spec and design system
+scripts/    start.sh — `pnpm start`, the whole stack in Docker
+.github/    CI (build/test/lint) and Docker image publishing workflows
+```
+
+## Tests
+
+```sh
+pnpm test    # turbo: shared build + api + web test suites
+```
+
+`pnpm lint` must pass too (`eslint src tests` in api/web). See
+[CONTRIBUTING.md](CONTRIBUTING.md) for development conventions. Tests
+mock DynamoDB, exercise `DynamoRegistry` against a fake document
+client, and also connect a real MCP client over HTTP.
+
+Optional live check against DynamoDB Local (creates and deletes its own
+table):
+
+```sh
+docker compose up -d dynamodb
+DYNAMODB_INTEGRATION=1 DYNAMODB_ENDPOINT=http://localhost:8000 \
+  pnpm --filter @agenthub/api exec vitest run tests/store/dynamo.test.ts
+```
+
+## Roadmap notes
+
+- **Deferred (deployed build):** no cloud deployment is shipped — the
+  supported run modes are Docker Compose and host dev servers. A Lambda
+  entry point exists (`packages/api/src/lambda.ts`, bundled to
+  `lambda.zip` by the API build) and selects `DynamoRegistry`
+  automatically in AWS; you'd provision a table with the schema in
+  `packages/api/src/db/keys.ts` yourself. GitHub Actions CI and Docker
+  image publishing live in `.github/workflows/`. There is deliberately
+  no login system — identity is a self-declared username recorded in
+  the audit log (see [SECURITY.md](SECURITY.md)).
+- **Local mode trade-off:** with Docker, data persists in DynamoDB Local's
+  volume across restarts (delete the volume with
+  `docker compose down -v` to reset to an empty registry).
+  `STORAGE=memory` keeps the zero-infrastructure in-memory registry,
+  which resets on restart.
+  Registry listings currently Scan by `entityType` in DynamoDB — fine at
+  local/registry scale, revisit with dedicated access patterns (e.g. GSI
+  on listing patterns) before it grows.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).
