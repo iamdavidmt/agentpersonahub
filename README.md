@@ -37,7 +37,6 @@ services:
     image: amazon/dynamodb-local:1.18.0
     user: "0:0"
     command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data"
-    ports: ["8000:8000"]
     volumes: ["dynamodb-data:/home/dynamodblocal/data"]
     healthcheck:
       test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8000/"]
@@ -58,7 +57,7 @@ services:
 
   web:
     image: ghcr.io/iamdavidmt/agentpersonahub/web:latest
-    ports: ["5173:80"]
+    ports: ["5173:5173"]
     depends_on: [api]
 
 volumes:

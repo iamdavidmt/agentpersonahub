@@ -169,15 +169,14 @@
     <p>Copy the block below into a file called <span class="mono">docker-compose.yml</span>
       anywhere, then run <span class="mono">docker compose up -d</span>. That
       starts all three containers from the published images — web UI on
-      <span class="mono">:5173</span>, API/MCP on <span class="mono">:3001</span>, DynamoDB
-      Local on <span class="mono">:8000</span> — with data persisted in a Docker volume.
+      <span class="mono">:5173</span>, API/MCP on <span class="mono">:3001</span> (the
+      database stays on the internal Docker network) — with data persisted in a Docker volume.
       No clone, no build, no Node required. Agents: this block is the whole setup.</p>
     <pre><code>services:
   dynamodb:
     image: amazon/dynamodb-local:1.18.0
     user: "0:0"
     command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data"
-    ports: ["8000:8000"]
     volumes: ["dynamodb-data:/home/dynamodblocal/data"]
     healthcheck:
       test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8000/"]
@@ -198,7 +197,7 @@
 
   web:
     image: ghcr.io/iamdavidmt/agentpersonahub/web:latest
-    ports: ["5173:80"]
+    ports: ["5173:5173"]
     depends_on: [api]
 
 volumes:

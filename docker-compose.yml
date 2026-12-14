@@ -53,13 +53,13 @@ services:
         # reaches the API via the host-mapped port, hence localhost.
         VITE_API_URL: http://localhost:3001
     ports:
-      - 5173:80
+      - 5173:5173
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5173/"]
       interval: 5s
       timeout: 3s
       retries: 12
