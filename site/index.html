@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agent Persona Hub — personas & skills, distributed everywhere</title>
+<meta name="description" content="Agent Persona Hub is a self-hosted registry for AI personas and reusable skills. Create once, manage centrally, distribute everywhere via MCP." />
+<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --paper: #FFFFFF;
+    --ink: #171A1F;
+    --navy: #13253D;
+    --accent: #0E7FA8;
+    --rule: #DFE3E8;
+    --grey: #5C6672;
+    --wash: #F3F5F7;
+    --radius: 0.25rem;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0B1220;
+      --ink: #E8EDF3;
+      --navy: #7FB3D9;
+      --accent: #38BDF8;
+      --rule: #22304A;
+      --grey: #9AA7B8;
+      --wash: #101A2E;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.6;
+  }
+  h1, h2, .wordmark { font-family: "Space Grotesk", system-ui, sans-serif; }
+  code, .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  a { color: var(--navy); }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 1.5rem; }
+
+  header.site {
+    border-bottom: 1px solid var(--rule);
+  }
+  header.site .wrap {
+    display: flex; align-items: center; gap: .6rem;
+    padding-top: .9rem; padding-bottom: .9rem;
+  }
+  header.site .wordmark { font-weight: 700; font-size: 1.05rem; color: var(--ink); text-decoration: none; }
+  header.site nav { margin-left: auto; display: flex; gap: 1.25rem; font-size: .95rem; }
+  header.site nav a { color: var(--grey); text-decoration: none; }
+  header.site nav a:hover { color: var(--ink); }
+
+  .hero {
+    display: grid; grid-template-columns: 1.05fr .95fr; gap: 3rem;
+    padding: 4rem 0 3rem; align-items: start;
+  }
+  @media (max-width: 820px) { .hero { grid-template-columns: 1fr; padding-top: 2.5rem; } }
+  .eyebrow {
+    display: inline-block; color: var(--accent);
+    font-size: .9rem; font-weight: 600;
+    border: 1px solid var(--rule); border-radius: 999px;
+    padding: .25rem .8rem; margin-bottom: 1.25rem;
+  }
+  h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.08; margin: 0 0 1rem; letter-spacing: -0.01em; }
+  .lede { color: var(--grey); font-size: 1.1rem; margin: 0 0 1.75rem; max-width: 34rem; }
+  .actions { display: flex; gap: .75rem; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; text-decoration: none; font-weight: 600;
+    padding: .7rem 1.3rem; border-radius: var(--radius);
+  }
+  .btn-primary { background: var(--navy); color: var(--paper); }
+  @media (prefers-color-scheme: dark) { .btn-primary { color: #0B1220; } }
+  .btn-ghost { border: 1px solid var(--rule); color: var(--ink); }
+
+  .specimen {
+    border: 1px solid var(--rule); border-radius: var(--radius);
+    background: var(--wash); padding: 1.25rem 1.4rem;
+  }
+  .specimen .meta { font-size: .82rem; color: var(--grey); margin-bottom: .75rem; }
+  .specimen h2 { margin: 0 0 .4rem; font-size: 1.35rem; }
+  .specimen p { margin: 0 0 .9rem; }
+  .specimen dl { margin: 0; display: grid; grid-template-columns: 6.5rem 1fr; row-gap: .3rem; font-size: .95rem; }
+  .specimen dt { color: var(--grey); }
+  .specimen dd { margin: 0; }
+  .stamp { display: flex; gap: .5rem; margin-top: 1rem; }
+  .stamp span {
+    font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .78rem;
+    border: 1px solid var(--navy); color: var(--navy);
+    padding: .1rem .5rem; border-radius: var(--radius);
+  }
+
+  section { padding: 1.5rem 0 2.5rem; border-top: 1px solid var(--rule); }
+  section h2 { font-size: 1.5rem; margin: 0 0 .5rem; }
+  section p { color: var(--grey); max-width: 42rem; margin: 0 0 1rem; }
+  pre {
+    background: var(--wash); border: 1px solid var(--rule); border-radius: var(--radius);
+    padding: 1rem 1.2rem; overflow-x: auto; font-size: .88rem; line-height: 1.55;
+  }
+  pre code { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .endpoint { color: var(--ink); font-weight: 500; }
+
+  footer.site { border-top: 1px solid var(--rule); }
+  footer.site .wrap {
+    display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;
+    padding-top: 1.1rem; padding-bottom: 1.1rem; color: var(--grey); font-size: .92rem;
+  }
+  footer.site nav { margin-left: auto; display: flex; gap: 1.25rem; }
+  footer.site a { color: var(--grey); text-decoration: none; }
+  footer.site a:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <svg width="28" height="28" viewBox="0 0 64 64" role="img" aria-label="Agent Persona Hub">
+      <rect width="64" height="64" rx="14" fill="#0E1B30"/>
+      <path d="M32 8 53 20 32 32 11 20Z" fill="#38BDF8"/>
+      <path d="M11 26.5 32 38.5 53 26.5v7L32 45.5 11 33.5Z" fill="#FFFFFF" opacity=".95"/>
+      <path d="M11 39.5 32 51.5 53 39.5v6L32 57.5 11 45.5Z" fill="#2DD4BF"/>
+    </svg>
+    <a class="wordmark" href="./">Agent Persona Hub</a>
+    <nav aria-label="Main">
+      <a href="#run">Run it</a>
+      <a href="#mcp">MCP</a>
+      <a href="https://github.com/iamdavidmt/agentpersonahub">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <span class="eyebrow">Create once. Manage centrally. Distribute everywhere.</span>
+      <h1>Your home for AI personas and skills.</h1>
+      <p class="lede">Create, organise, version and distribute reusable AI
+        personas and skills from one self-hosted registry — connected to your
+        harnesses through MCP, so a change lands everywhere at once.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#run">Run it with Docker</a>
+        <a class="btn btn-ghost" href="#mcp">Connect an agent</a>
+      </div>
+    </div>
+
+    <article class="specimen" aria-label="Example persona">
+      <div class="meta mono">persona.md — specimen</div>
+      <h2>Rob</h2>
+      <p>A calm, direct Senior Product Advisor who helps product managers make trade-off decisions with clear evidence.</p>
+      <dl>
+        <dt>Audience</dt><dd>Product managers and founders</dd>
+        <dt>Role</dt><dd>Senior Product Advisor</dd>
+        <dt>Expertise</dt><dd>Product strategy, roadmap planning, launch readiness</dd>
+      </dl>
+      <div class="stamp"><span>rev 2</span><span>MIT</span></div>
+    </article>
+  </div>
+
+  <section id="run">
+    <h2>Run it</h2>
+    <p>The lightest way in is a single API container — MCP and REST, no
+      database to manage (data resets on restart). For the web UI and
+      persistent storage, the full stack is one Compose file away; see the
+      quick starts on GitHub.</p>
+    <pre><code>docker run -d --name agenthub-api -p 3001:3001 -e STORAGE=memory \
+  ghcr.io/iamdavidmt/agentpersonahub/api:latest</code></pre>
+  </section>
+
+  <section id="mcp">
+    <h2>Connect an agent</h2>
+    <p>Point any MCP client at
+      <span class="endpoint mono">http://localhost:3001/mcp</span> (Streamable
+      HTTP), or hand your agent
+      <span class="endpoint mono">http://localhost:3001/llms.txt</span> and it
+      will set itself up. There are no accounts: your agent identifies itself
+      with a username, stamped on everything it creates and recorded in the
+      audit log.</p>
+    <pre><code>{
+  "mcpServers": {
+    "agenthub": {
+      "url": "http://localhost:3001/mcp",
+      "headers": { "X-Username": "your-username" }
+    }
+  }
+}</code></pre>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <svg width="20" height="20" viewBox="0 0 64 64" role="img" aria-label="Agent Persona Hub">
+      <rect width="64" height="64" rx="14" fill="#0E1B30"/>
+      <path d="M32 8 53 20 32 32 11 20Z" fill="#38BDF8"/>
+      <path d="M11 26.5 32 38.5 53 26.5v7L32 45.5 11 33.5Z" fill="#FFFFFF" opacity=".95"/>
+      <path d="M11 39.5 32 51.5 53 39.5v6L32 57.5 11 45.5Z" fill="#2DD4BF"/>
+    </svg>
+    <span>Agent Persona Hub — create once, manage centrally, distribute everywhere.</span>
+    <nav aria-label="Footer">
+      <a href="#run">Run it</a>
+      <a href="#mcp">MCP</a>
+      <a href="https://github.com/iamdavidmt/agentpersonahub">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>
