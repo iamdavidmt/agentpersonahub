@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to Agent Persona Hub are documented here.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Repository scaffolding: issue/PR templates, Dependabot config,
+  devcontainer, `AGENTS.md`, code of conduct, Docker images published
+  to GHCR on release tags.
+
+### Changed
+
+- Upgraded the project to Node 26 (`.nvmrc`, Docker base images,
+  `@types/node`).
+
+[Unreleased]: https://github.com/iamdavidmt/agentpersonahub/compare/main...HEAD

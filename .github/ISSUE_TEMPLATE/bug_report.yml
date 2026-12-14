@@ -1,0 +1,55 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please use Discussions for usage questions —
+        issues are for concrete bugs. For security problems, do not file
+        here; use private vulnerability reporting (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps, API calls, or MCP tool calls. Include request/response snippets where relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / errors
+      description: Paste relevant log output or error messages.
+    render: shell
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Web UI
+        - REST API
+        - MCP server (HTTP)
+        - MCP server (stdio)
+        - Docker / deployment
+        - Persona format / import-export
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      description: "The release tag or commit SHA you ran (or 'main')."
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: "How you ran it (pulled Docker images, docker compose build, host dev, STORAGE=memory…), OS, and browser/harness if relevant."

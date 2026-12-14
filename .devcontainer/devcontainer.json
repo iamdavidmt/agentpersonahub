@@ -1,0 +1,20 @@
+{
+  "name": "Agent Persona Hub (Node 26)",
+  "image": "node:26-bookworm-slim",
+  "postCreateCommand": "npm install -g pnpm@9.14.4 && pnpm install",
+  "forwardPorts": [5173, 3001, 8000],
+  "portsAttributes": {
+    "5173": { "label": "Web UI" },
+    "3001": { "label": "API / MCP" },
+    "8000": { "label": "DynamoDB Local" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "Vue.volar",
+        "dbaeumer.vscode-eslint",
+        "editorconfig.editorconfig"
+      ]
+    }
+  }
+}

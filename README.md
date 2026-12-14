@@ -1,5 +1,8 @@
 # Agent Persona Hub
 
+[![CI](https://github.com/iamdavidmt/agentpersonahub/actions/workflows/ci.yml/badge.svg)](https://github.com/iamdavidmt/agentpersonahub/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/iamdavidmt/agentpersonahub)](LICENSE)
+
 **Create once. Manage centrally. Distribute everywhere.**
 
 A self-hosted registry for creating, managing, versioning and

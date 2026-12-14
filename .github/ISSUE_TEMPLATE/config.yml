@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and usage help
+    url: https://github.com/iamdavidmt/agentpersonahub/discussions
+    about: Ask how to run or connect a harness — discussions are for questions, issues are for bugs and concrete proposals.
+  - name: Security vulnerability
+    url: https://github.com/iamdavidmt/agentpersonahub/security/advisories/new
+    about: Please report vulnerabilities privately, not as a public issue. See SECURITY.md.
