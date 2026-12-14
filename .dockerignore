@@ -1,0 +1,11 @@
+# Build contexts are the repo root (pnpm workspace). Keep host build
+# artifacts and dependencies out of the image; builders reinstall/rebuild.
+**/node_modules
+**/dist
+.turbo
+.git
+.idea
+coverage
+*.log
+lambda.zip
+packages/api/lambda.zip

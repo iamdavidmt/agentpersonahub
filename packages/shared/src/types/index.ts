@@ -1,0 +1,303 @@
+import type { LicenceId, AgentCategory, SkillCategory } from '../constants/index.js'
+
+// There are no user accounts in Agent Persona Hub. Callers (people and AI agents)
+// identify themselves with a self-declared `username` string, which is
+// recorded on the agents/skills they create and in the audit log for every
+// mutation they make. It confers no permissions by itself.
+
+// ─── Persona ─────────────────────────────────────────────────────────────────
+// A persona is who the agent is, who it serves, and how it thinks, behaves
+// and communicates. It deliberately contains no skills, tools/MCP access,
+// model choices, credentials or harness-specific instructions — those are
+// separate concepts layered on at runtime by the harness. See docs/personas.md.
+
+export interface PersonaIdentity {
+  /** Who the agent is, in prose (the legacy `bio`). */
+  summary?: string
+  tagline?: string
+}
+
+export interface PersonaRole {
+  /** Professional/functional identity, e.g. "Senior Research Advisor". */
+  title?: string
+  responsibilities?: string[]
+  /** Positioning within an organisation or team. */
+  positioning?: string
+}
+
+export interface PersonaPurpose {
+  mission?: string
+  objectives?: string[]
+  /** What success looks like for this agent. */
+  successDefinition?: string
+}
+
+export interface PersonaPersonality {
+  summary?: string
+  traits?: string[]
+  temperament?: string
+  disposition?: string
+  strengths?: string[]
+}
+
+export interface PersonaAudience {
+  primary?: string
+  secondary?: string[]
+  /** Audience knowledge/expertise assumptions. */
+  knowledgeLevel?: string
+  needs?: string[]
+  /** advisor | colleague | assistant | mentor | … (free text, extensible). */
+  relationship?: string
+  /** How the agent adapts to different audiences. */
+  adaptation?: string
+}
+
+export interface PersonaCommunication {
+  summary?: string
+  tone?: string
+  language?:string
+  formality?: string
+  verbosity?: string
+  vocabulary?: string
+  formatting?: string
+  dos?: string[]
+  donts?: string[]
+}
+
+export interface PersonaExpertise {
+  primary?: string[]
+  secondary?: string[]
+  specialist?: string[]
+  /** Areas where expertise is limited. */
+  limitations?: string[]
+}
+
+export interface PersonaValues {
+  coreValues?: string[]
+  principles?: string[]
+  standards?: string[]
+  ethicalConsiderations?: string[]
+  /** How conflicting priorities should be approached. */
+  conflictingPriorities?: string
+}
+
+export interface PersonaDecisionMaking {
+  evaluation?: string
+  prioritisation?: string
+  riskTolerance?: string
+  uncertainty?: string
+  /** When it should challenge assumptions. */
+  challengeAssumptions?: string
+  /** When it should ask questions rather than assume. */
+  askVsAssume?: string
+}
+
+export interface PersonaBehaviour {
+  approach?: string
+  problemSolving?: string
+  initiative?: string
+  researchExpectations?: string
+  mistakesAndFeedback?: string
+  /** The legacy free-text behavioural guidelines. */
+  guidelines?: string
+}
+
+export interface PersonaBoundaries {
+  mustNotDo?: string[]
+  outsideCompetence?: string[]
+  requiresClarification?: string[]
+  escalation?: string
+}
+
+export interface PersonaCollaboration {
+  withHumans?: string
+  withAgents?: string
+  delegation?: string
+  handover?: string
+}
+
+export interface PersonaExample {
+  title?: string
+  scenario?: string
+  desiredResponse?: string
+  undesirableResponse?: string
+}
+
+export interface Persona {
+  name: string
+  identity?: PersonaIdentity
+  role?: PersonaRole
+  purpose?: PersonaPurpose
+  personalityProfile?: PersonaPersonality
+  audience?: PersonaAudience
+  communication?: PersonaCommunication
+  expertise?: PersonaExpertise
+  values?: PersonaValues
+  decisionMaking?: PersonaDecisionMaking
+  behaviour?: PersonaBehaviour
+  boundaries?: PersonaBoundaries
+  collaboration?: PersonaCollaboration
+  examples?: PersonaExample[]
+
+  // ── Legacy flat fields (deprecated) ──────────────────────────────────────
+  // Still accepted on every write path and kept as mirrors of the structured
+  // sections by normalizePersona(), so older payloads/readers keep working.
+  /** @deprecated Use identity.summary */
+  bio?: string
+  /** @deprecated Use personalityProfile */
+  personality?: string
+  /** @deprecated Use communication */
+  communicationStyle?: string
+  /** @deprecated Use expertise.secondary */
+  interests?: string[]
+  /** @deprecated Use purpose.objectives */
+  objectives?: string[]
+  /** @deprecated Use behaviour.guidelines */
+  behaviouralGuidelines?: string
+}
+
+// ─── Required skills ─────────────────────────────────────────────────────────
+// Skills an agent needs in order to work as intended. References only —
+// skill content lives in the Skill registry and is installed/forked
+// separately (get_skill). Required skills are agent-level, never part of
+// the canonical Persona.
+
+export interface RequiredSkillRef {
+  slug: string
+  username?: string
+  name?: string
+}
+
+// ─── Agent ───────────────────────────────────────────────────────────────────
+
+export interface Agent {
+  id: string
+  slug: string
+  /** Creator username, self-declared by the caller (audit attribution only). */
+  username: string
+  name: string
+  description: string
+  readme?: string
+  avatarUrl?: string
+  persona?: Persona
+  skills?: RequiredSkillRef[]
+  systemInstructions?: string
+  useCases?: string[]
+  tags: string[]
+  category?: AgentCategory
+  supportedRuntimes?: string[]
+  licence?: LicenceId
+  /**
+   * Draft revision number: 1 at creation, incremented on every save that
+   * changes content. Optional for records stored before revisioning existed.
+   */
+  revision?: number
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * How a specific revision is referenced (e.g. in a URL segment or an MCP
+ * `revision` argument): the string `'latest'` for the newest revision, or
+ * the 1-based revision number. `'latest'` also accepts the aliases
+ * `'v<digits>'` when parsing user-supplied refs (see `parseRevisionRef`).
+ */
+export type RevisionRef = number | 'latest'
+
+/** Immutable snapshot of an agent taken on every content-changing save. */
+export interface AgentRevision {
+  agentId: string
+  revision: number
+  /** Slug under this revision (renames change the live slug; snapshots keep theirs). */
+  slug?: string
+  name: string
+  description: string
+  readme?: string
+  avatarUrl?: string
+  persona?: Persona
+  skills?: RequiredSkillRef[]
+  systemInstructions?: string
+  useCases?: string[]
+  tags: string[]
+  category?: AgentCategory
+  supportedRuntimes?: string[]
+  licence?: LicenceId
+  createdAt: string
+  /** Username that saved this revision. */
+  username: string
+}
+
+// ─── Skill ───────────────────────────────────────────────────────────────────
+
+export interface Skill {
+  id: string
+  slug: string
+  /** Creator username, self-declared by the caller (audit attribution only). */
+  username: string
+  name: string
+  description: string
+  instructions?: string
+  tags: string[]
+  category?: SkillCategory
+  compatibilityNotes?: string
+  licence?: LicenceId
+  /** Draft revision number — see Agent.revision. */
+  revision?: number
+  createdAt: string
+  updatedAt: string
+}
+
+/** Immutable snapshot of a skill taken on every content-changing save. */
+export interface SkillRevision {
+  skillId: string
+  revision: number
+  /** Slug under this revision (renames change the live slug; snapshots keep theirs). */
+  slug?: string
+  name: string
+  description: string
+  instructions?: string
+  tags: string[]
+  category?: SkillCategory
+  compatibilityNotes?: string
+  licence?: LicenceId
+  createdAt: string
+  /** Username that saved this revision. */
+  username: string
+}
+
+// ─── Audit log ───────────────────────────────────────────────────────────────
+// One entry per successful mutation, recording which self-declared username
+// did it. This is attribution only — there are no accounts or permissions.
+
+export type AuditAction =
+  | 'agent.create'
+  | 'agent.update'
+  | 'agent.delete'
+  | 'skill.create'
+  | 'skill.update'
+  | 'skill.delete'
+
+export interface AuditLogEntry {
+  id: string
+  /** Username the acting caller identified as. */
+  username: string
+  action: AuditAction
+  entityType: 'agent' | 'skill'
+  entityId: string
+  entitySlug?: string
+  /** Creator username of the affected item (for linking), when known. */
+  entityUsername?: string
+  createdAt: string
+}
+
+// ─── API ─────────────────────────────────────────────────────────────────────
+
+export interface ApiError {
+  code: string
+  message: string
+}
+
+export interface PaginatedResponse<T> {
+  items: T[]
+  nextCursor?: string
+}

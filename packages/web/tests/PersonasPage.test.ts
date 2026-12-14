@@ -1,0 +1,205 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import PersonasPage from '../src/pages/PersonasPage.vue'
+
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [
+    { path: '/personas', component: PersonasPage },
+    { path: '/:username/:agentSlug', component: { template: '<div />' } },
+  ],
+})
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: true,
+      json: async () => [
+        {
+          id: 'agent-1',
+          slug: 'research-assistant',
+          ownerId: 'demo-user-alice',
+          username: 'alice',
+          name: 'Research Assistant',
+          description: 'Helps you research topics.',
+          tags: ['research'],
+          visibility: 'public',
+          licence: 'MIT',
+          latestVersion: '1.0.0',
+          forkCount: 2,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    })),
+  )
+})
+
+describe('PersonasPage', () => {
+  it('renders agents returned by the API', async () => {
+    const wrapper = mount(PersonasPage, {
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Research Assistant')
+    expect(wrapper.text()).toContain('@alice')
+  })
+
+  it('filters to my agents including private ones', async () => {
+    const rob = {
+      id: 'agent-2', slug: 'rob', ownerId: 'local-user', username: 'localdev',
+      name: 'Rob', description: 'Private advisor.', tags: [], visibility: 'private',
+      forkCount: 0, createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
+    }
+    const fetches: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      fetches.push(String(url))
+      const mine = String(url).includes('scope=mine')
+      return {
+        ok: true,
+        json: async () => mine ? [rob] : [{
+          id: 'agent-1', slug: 'research-assistant', ownerId: 'demo-user-alice', username: 'alice',
+          name: 'Research Assistant', description: 'Helps you research topics.', tags: ['research'],
+          visibility: 'public', licence: 'MIT', latestVersion: '1.0.0', forkCount: 2,
+          createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+        }],
+      }
+    }))
+    const wrapper = mount(PersonasPage, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Research Assistant')
+    expect(wrapper.text()).not.toContain('Rob')
+
+    await wrapper.find('[data-filter="mine"]').trigger('click')
+    await flushPromises()
+    expect(fetches.some((u) => u.includes('scope=mine'))).toBe(true)
+    expect(router.currentRoute.value.query['filter']).toBe('mine')
+    expect(wrapper.text()).toContain('Rob')
+    expect(wrapper.text()).toContain('Private')
+    expect(wrapper.text()).not.toContain('Research Assistant')
+  })
+
+  it('shows all agents by default and filters to mine by creator', async () => {
+    const shared = {
+      id: 'agent-1', slug: 'research-assistant', username: 'alice',
+      name: 'Research Assistant', description: 'Helps you research topics.', tags: [],
+      licence: 'MIT', forkCount: 2,
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+    const rob = {
+      id: 'agent-2', slug: 'rob', username: 'localdev',
+      name: 'Rob', description: 'Advisor.', tags: [],
+      forkCount: 0, createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
+    }
+    const fetches: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      fetches.push(String(url))
+      return {
+        ok: true,
+        json: async () => (String(url).includes('scope=mine') ? [rob] : [shared, rob]),
+      }
+    }))
+    const wrapper = mount(PersonasPage, { global: { plugins: [router] } })
+    await flushPromises()
+    // Router state may carry ?filter=mine from an earlier test; reset to All.
+    await wrapper.find('[data-filter="all"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Research Assistant')
+    expect(wrapper.text()).toContain('Rob')
+
+    await wrapper.find('[data-filter="mine"]').trigger('click')
+    await flushPromises()
+    expect(fetches.some((u) => u.includes('scope=mine'))).toBe(true)
+    expect(wrapper.text()).toContain('Rob')
+    expect(wrapper.text()).not.toContain('Research Assistant')
+  })
+
+  it('shows how many skills an agent has', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => [{
+        id: 'agent-9', slug: 'rob', ownerId: 'local-user', username: 'localdev',
+        name: 'Rob', description: 'Advisor.', tags: [], visibility: 'public',
+        requiredSkills: [{ username: 'alice', slug: 'web-research' }, { username: 'alice', slug: 'code-review' }],
+        forkCount: 0, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      }],
+    })))
+    const wrapper = mount(PersonasPage, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('2 skills')
+  })
+
+  it('copies agent instructions that tell an agent to use this persona via MCP', async () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const wrapper = mount(PersonasPage, { global: { plugins: [router] } })
+    await flushPromises()
+    const button = wrapper.find('[data-copy-instructions]')
+    expect(button.exists()).toBe(true)
+    await button.trigger('click')
+    await wrapper.find('[data-copy-kind="mcp"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const text = String(writeText.mock.calls[0]![0])
+    expect(text).toContain('get_agent')
+    expect(text).toContain('research-assistant')
+    expect(text).toContain('/llms.txt')
+    expect(text).toContain('/mcp')
+    expect(text).toContain('persona/export?format=markdown')
+    expect(text).toContain('audit-logged')
+    // Already-connected agents should skip setup instead of reconnecting
+    expect(text).toContain('already have access')
+    expect(text).toContain('skip the setup')
+    expect(text).toContain('another connection')
+    // Setup routes through llms.txt / MCP, which installs the bootstrap skill first
+    expect(text).toContain('using-agent-persona-hub')
+
+    // OpenCode MCP-connect choice copies dynamic MCP setup instructions
+    await button.trigger('click')
+    await wrapper.find('[data-copy-kind="opencode-mcp"]').trigger('click')
+    await flushPromises()
+    const ocMcpText = String(writeText.mock.calls.at(-1)![0])
+    expect(ocMcpText).toContain('opencode mcp add agent-persona-hub --url')
+    expect(ocMcpText).toContain('"servers"')
+    expect(ocMcpText).toContain('get_agent')
+    expect(ocMcpText).toContain('agenthub/using-agent-persona-hub')
+
+    // OpenCode dropdown choice copies the OpenCode install instructions instead
+    await button.trigger('click')
+    await wrapper.find('[data-copy-kind="opencode"]').trigger('click')
+    await flushPromises()
+    const ocText = String(writeText.mock.calls.at(-1)![0])
+    expect(ocText).toContain('~/.config/opencode/agents/')
+    expect(ocText).toContain('adapters/opencode/research-assistant.md')
+
+    // Kilo choice copies Kilo install instructions
+    await button.trigger('click')
+    await wrapper.find('[data-copy-kind="kilo"]').trigger('click')
+    await flushPromises()
+    const kiloText = String(writeText.mock.calls.at(-1)![0])
+    expect(kiloText).toContain('~/.config/kilo/agent/')
+    expect(kiloText).toContain('adapters/kilo/research-assistant.md')
+
+    // OpenClaw choice copies workspace instructions (and protects USER.md etc.)
+    await button.trigger('click')
+    await wrapper.find('[data-copy-kind="openclaw"]').trigger('click')
+    await flushPromises()
+    const clawText = String(writeText.mock.calls.at(-1)![0])
+    expect(clawText).toContain('SOUL.md')
+    expect(clawText).toContain('USER.md')
+  })
+
+  it('shows an empty state when the API returns no agents', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, json: async () => [] })),
+    )
+    const wrapper = mount(PersonasPage, {
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('No personas found.')
+  })
+})

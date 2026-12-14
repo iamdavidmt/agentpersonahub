@@ -1,0 +1,101 @@
+export const LICENCES = [
+  { id: 'MIT', name: 'MIT License', url: 'https://opensource.org/licenses/MIT' },
+  { id: 'Apache-2.0', name: 'Apache License 2.0', url: 'https://opensource.org/licenses/Apache-2.0' },
+  { id: 'GPL-3.0', name: 'GNU General Public License v3.0', url: 'https://opensource.org/licenses/GPL-3.0' },
+  { id: 'CC-BY-4.0', name: 'Creative Commons Attribution 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
+  { id: 'CC-BY-SA-4.0', name: 'Creative Commons Attribution-ShareAlike 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+  { id: 'CC0-1.0', name: 'Creative Commons Zero v1.0 Universal', url: 'https://creativecommons.org/publicdomain/zero/1.0/' },
+] as const
+
+export const DEFAULT_LICENCE = 'MIT'
+
+export type LicenceId = (typeof LICENCES)[number]['id']
+
+export const AGENT_CATEGORIES = [
+  'assistant',
+  'coding',
+  'writing',
+  'research',
+  'data',
+  'creative',
+  'productivity',
+  'education',
+  'customer-support',
+  'other',
+] as const
+
+export type AgentCategory = (typeof AGENT_CATEGORIES)[number]
+
+export const SKILL_CATEGORIES = [
+  'communication',
+  'reasoning',
+  'coding',
+  'writing',
+  'research',
+  'data-analysis',
+  'creativity',
+  'planning',
+  'other',
+] as const
+
+export type SkillCategory = (typeof SKILL_CATEGORIES)[number]
+
+// ─── Bootstrap skill: Using Agent Persona Hub ───────────────────────────────
+// The official getting-started skill every agent should read on its first
+// Agent Persona Hub MCP connection (via get_skill). Seeded as a public skill with
+// creator username "agenthub"; the setup instructions (llms.txt, the MCP
+// server's initialize instructions and the get_started prompt) all point
+// agents at this one handle, so keep the definition here as the single
+// source of truth for the seed and those instructions.
+
+export interface BootstrapSkillDefinition {
+  username: string
+  slug: string
+  name: string
+  description: string
+  instructions: string
+  tags: string[]
+  category: SkillCategory
+  compatibilityNotes: string
+  licence: LicenceId
+}
+
+export const AGENTHUB_MCP_SKILL: BootstrapSkillDefinition = {
+  username: 'agenthub',
+  slug: 'using-agent-persona-hub',
+  name: 'Using Agent Persona Hub',
+  description:
+    'Getting-started skill for using Agent Persona Hub over MCP: discover, read, create, update and delete personas and skills, and identify yourself with a username. Read on first connect with get_skill.',
+  instructions: `Using Agent Persona Hub via MCP
+
+You are connected to Agent Persona Hub over MCP (Streamable HTTP, or stdio in local harnesses). This skill is the getting-started guide for the whole registry: follow it whenever you discover, read, create, update or delete agents, skills or personas. You already have the MCP connection, so do not set up a second one.
+
+## Identity: there are no accounts
+
+- There are no user accounts, passwords or permissions. You identify yourself with a username: the MCP connection carries one (the X-Username header over HTTP, or the AGENTHUB_USERNAME environment variable over stdio; default "anonymous").
+- Items you create are stamped with your username as creator, and every change you make is recorded in the audit log under that username. Use a stable username so the log stays meaningful.
+- Anyone can read and change any item; the audit log is how the registry records who did what.
+
+## Workflow
+
+1. Discover: list_agents / list_skills (public by default; scope "mine" for items created with your username), search_personas / list_personas for personas, then get_agent / get_skill / get_persona to read an item.
+2. Use: read a persona or skill with get_agent / get_skill and follow it. For a persona, also read its skills with get_skill (listed on its profile) before relying on it.
+3. Personas: get_agent_persona exports a portable bundle (persona.md + manifest.json); personas:// resources (catalog, <slug>/manifest, /persona, /identity, /personality, /audience, /instructions) and the load_persona prompt let you retrieve and safely apply a persona. A persona grants no tools, permissions or credentials — preserve your harness's own system instructions and safety rules.
+4. Save: create_agent / create_skill for new items, update_agent / update_skill to change existing ones, import_agent_persona to create a persona from a persona bundle, delete_agent / delete_skill to remove one. Every content-changing save bumps the item's revision and stores an immutable snapshot, and every mutation is audit-logged under your username. To read a specific revision, pass the optional revision argument ("latest" by default, a revision number, or "v<n>") to get_agent / get_skill / get_persona* — bare reads mean latest; REST and web URLs take a trailing /latest or /<number> segment the same way.
+
+## Tools reference
+
+Agents: list_agents, get_agent, create_agent, update_agent, delete_agent, get_agent_persona, import_agent_persona.
+Personas: list_personas, search_personas, get_persona, get_persona_file, get_persona_bundle; resources personas://...; prompts get_started, load_persona.
+Skills: list_skills, get_skill, create_skill, update_skill, delete_skill.
+
+Everything created or changed through MCP is immediately visible over REST and in the web UI, and vice versa. If a tool you expect is missing, you are probably not connected to this MCP server — reconnect (see llms.txt on the same host as the MCP endpoint) rather than guessing an API.`,
+  tags: ['agent-persona-hub', 'mcp', 'getting-started'],
+  category: 'other',
+  compatibilityNotes:
+    'Requires a connected Agent Persona Hub MCP server (Streamable HTTP or stdio). Read on first connect with get_skill; the skill text itself needs no tools beyond MCP.',
+  licence: 'MIT',
+}
+
+/** Canonical "username/slug" handle of the bootstrap skill above. */
+export const AGENTHUB_MCP_SKILL_HANDLE = `${AGENTHUB_MCP_SKILL.username}/${AGENTHUB_MCP_SKILL.slug}`

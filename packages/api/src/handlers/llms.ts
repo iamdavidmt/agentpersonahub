@@ -1,0 +1,142 @@
+import { AGENTHUB_MCP_SKILL } from '@agenthub/shared'
+
+/**
+ * Agent-facing instructions for using Agent Persona Hub over MCP, served at
+ * GET /llms.txt. The MCP URL is derived from the request Host so the same
+ * text is correct locally and when deployed.
+ */
+export function llmsText(origin: string): string {
+  const mcpUrl = `${origin}/mcp`
+  const llmsUrl = `${origin}/llms.txt`
+  return `# Agent Persona Hub — instructions for AI agents
+
+Agent Persona Hub is a self-hosted registry of portable AI agent personas and reusable skills — the central source of truth your harnesses distribute from.
+Connect to this MCP server (Streamable HTTP) and use its tools — that is the
+whole integration. There are no accounts, passwords or permissions.
+
+## Connect
+
+MCP endpoint (full URL): ${mcpUrl}
+These instructions (llms.txt, full URL): ${llmsUrl}
+
+Use a host that is reachable from the machine running your agent:
+"localhost" only works when your agent runs on the same machine as this
+server. Over a home/office network use this machine's LAN address, e.g.
+http://192.168.1.42:3001/mcp. When deployed, use your public https host,
+e.g. https://your-public-host/mcp. If you fetched this text through a
+non-localhost host, that host is the right one to put in your config.
+
+Generic MCP client configuration:
+
+\`\`\`json
+{
+  "mcpServers": {
+    "agent-persona-hub": { "url": "${mcpUrl}", "headers": { "X-Username": "your-username" } }
+  }
+}
+\`\`\`
+
+If your client already has the Agent Persona Hub MCP tools available in this session
+(get_agent, list_agents, get_agent_persona, …), just use them directly —
+don't set up a second connection. The config above is only for clients that
+haven't connected yet.
+
+## Identity: declare a username
+
+There are no user accounts. You identify yourself with a self-declared
+username, sent as the \`X-Username\` header on the MCP connection (or the
+AGENTHUB_USERNAME environment variable over stdio; default "anonymous").
+Items you create are stamped with that username as creator, and every
+change you make is recorded in the audit log (GET /audit) under it. Pick a
+stable username and use it consistently — it is attribution only, not a
+credential, and it grants no permissions: anyone can read and change any
+item, with the change audit-logged under the caller's username.
+
+## First step after connecting: read the getting-started skill
+
+As soon as this MCP connection is established, read the official
+getting-started skill before doing other work:
+
+- Call \`get_skill\` with username "${AGENTHUB_MCP_SKILL.username}" and slug
+  "${AGENTHUB_MCP_SKILL.slug}" ("${AGENTHUB_MCP_SKILL.name}", handle
+  ${AGENTHUB_MCP_SKILL.username}/${AGENTHUB_MCP_SKILL.slug}).
+- Follow its instructions for the rest of your Agent Persona Hub work.
+- If get_skill reports the skill is not found (an older server without the
+  seeded skill), continue with these llms.txt instructions directly — they
+  summarise the same rules. Everything below still applies.
+
+## Workflow
+
+1. Discover: \`list_agents\` / \`list_skills\` (all items by default;
+   \`scope: "mine"\` for items created with your username), then
+   \`get_agent\` / \`get_skill\` to read an item.
+2. Use: read a persona or skill with get_agent / get_skill and follow it.
+   For a persona, also read its skills with get_skill (listed on its
+   profile) before relying on it; other skills only as the task needs.
+3. Save: \`create_agent\` / \`create_skill\` for new items,
+   \`update_agent\` / \`update_skill\` to change existing ones,
+   \`delete_agent\` / \`delete_skill\` to remove them, and
+   \`import_agent_persona\` to create a persona from a persona bundle. Every
+   content-changing save increments the item's revision (see the
+   \`revision\` field) and stores an immutable revision snapshot. Every
+   mutation is audit-logged under your username (GET /audit).
+
+## Revisions: reference the version you want
+
+Every persona and skill URL can reference a specific revision with a trailing
+\`latest\` or revision-number segment (bare URLs without a segment mean
+latest):
+
+- Web/REST: \`/agents/<username>/<slug>/latest\` and
+  \`/agents/<username>/<slug>/<number>\` (skills alike under
+  \`/skills/<username>/<slug>/…\`). \`latest\` always resolves the newest
+  revision; a number resolves that immutable snapshot.
+- REST history: \`GET /agents/<id>/revisions\` / \`GET /skills/<id>/revisions\`
+  lists every snapshot (any caller may read it).
+- MCP: \`get_agent\`, \`get_skill\`, \`get_agent_persona\` and the persona
+  distribution tools accept an optional \`revision\` argument (\`"latest"\`
+  by default, a number, or \`"v<n>"\`).
+
+## Personas (portable definitions)
+
+A persona may carry structured detail: who it is, who it serves
+(audience), its role, personality, expertise, values, communication style,
+decision-making, behaviour, boundaries, collaboration and examples.
+Personas contain no skills, tools, model choices or credentials — those are
+separate concepts attached at runtime.
+
+- \`get_agent_persona\` exports a persona as a portable bundle:
+  \`persona.md\` (YAML frontmatter + Markdown sections) and \`manifest.json\`.
+  Feed \`persona.md\` to any harness, or hand a bundle to another Agent Persona Hub instance.
+- \`import_agent_persona\` creates a persona under your username from such a
+  bundle (pass a \`files\` map, e.g. \`{ "persona.md": "…" }\`).
+- A persona may declare \`skills\` (references like \`{username, slug}\`):
+  the reusable skills it uses. They are listed on the persona's profile and
+  in bundle manifests; read each one separately with \`get_skill\` — they
+  grant no permissions by themselves. Read a persona's skills before you
+  rely on it.
+
+## Persona distribution (read-only resources, tools and prompt)
+
+Personas are also exposed as MCP resources you can read directly:
+personas://catalog, personas://<slug>/manifest, /persona, /identity,
+/personality, /audience, /instructions.
+Tools: list_personas, search_personas (name/description/role/tags/expertise),
+get_persona, get_persona_file (one bundle file, traversal-safe),
+get_persona_bundle (format: universal | opencode | openclaw | kilo).
+The load_persona prompt explains how to retrieve and safely apply a persona.
+Distribution is read-only.
+
+## Tools reference
+
+Personas: list_agents, get_agent, create_agent, update_agent, delete_agent,
+get_agent_persona, import_agent_persona,
+list_personas, search_personas, get_persona, get_persona_file,
+get_persona_bundle.
+Skills: list_skills, get_skill, create_skill, update_skill, delete_skill.
+
+Everything created or changed through MCP is immediately visible over REST
+and in the web UI, and vice versa. The audit log at GET /audit shows who
+(username) created, updated or deleted what, newest first.
+`
+}

@@ -1,0 +1,108 @@
+import { describe, it, expect } from 'vitest'
+import { createApp } from '../../src/app.js'
+import { createSeededRegistry, InMemoryRegistry } from '../../src/store/registry.js'
+import { renderPersonaMarkdown } from '@agenthub/shared'
+import type { Agent } from '@agenthub/shared'
+
+const json = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+
+describe('registry persona canonicalisation', () => {
+  it('normalises legacy personas on create and derives mirrors', async () => {
+    const registry = new InMemoryRegistry()
+    const agent = await registry.createAgent('localdev', {
+      name: 'Rachel Agent',
+      description: 'x',
+      persona: { name: 'Rachel', personality: 'Curious', objectives: ['Cite'] },
+    })
+    expect(agent.persona?.personalityProfile?.summary).toBe('Curious')
+    expect(agent.persona?.purpose?.objectives).toEqual(['Cite'])
+    expect(agent.persona?.personality).toBe('Curious')
+  })
+
+  it('rejects a persona carrying harness keys', async () => {
+    const registry = new InMemoryRegistry()
+    await expect(registry.createAgent('localdev', {
+      name: 'Bad', description: 'x',
+      persona: { name: 'Bad', skills: [] } as never,
+    })).rejects.toMatchObject({ code: 'INVALID_PERSONA' })
+  })
+
+  it('rejects a persona with wrong field types on update', async () => {
+    const registry = new InMemoryRegistry()
+    const agent = await registry.createAgent('localdev', { name: 'A', description: 'x' })
+    await expect(registry.updateAgent(agent.id, 'localdev', {
+      persona: { name: 'A', personality: 42 } as never,
+    })).rejects.toMatchObject({ code: 'INVALID_PERSONA' })
+  })
+})
+
+describe('persona export/import REST', () => {
+  it('exports a bundle and markdown for an agent', async () => {
+    const registry = await createSeededRegistry()
+    const app = createApp({ registry })
+    const created = await (await app.request('/agents', json({
+      name: 'Rob',
+      description: 'Advisor',
+      persona: { name: 'Rob', audience: { primary: 'PMs', relationship: 'advisor' }, expertise: { primary: ['Product'] } },
+    }))).json() as Agent
+
+    const bundleRes = await app.request(`/agents/${created.id}/persona/export`)
+    expect(bundleRes.status).toBe(200)
+    const bundle = await bundleRes.json() as { files: Record<string, string>; manifest: { slug: string; persona?: { audience?: { primary?: string } } } }
+    expect(bundle.files['persona.md']).toContain('## Audience')
+    expect(bundle.manifest.persona?.audience?.primary).toBe('PMs')
+
+    const mdRes = await app.request(`/agents/${created.id}/persona/export?format=markdown`)
+    expect(mdRes.status).toBe(200)
+    expect(await mdRes.text()).toContain('slug: rob')
+
+    // Any caller's agent exports; unknown ids 404.
+    const missing = await app.request('/agents/no-such-id/persona/export')
+    expect(missing.status).toBe(404)
+  })
+
+  it('imports a persona.md without losing its structure', async () => {
+    const registry = await createSeededRegistry()
+    const app = createApp({ registry })
+    const markdown = renderPersonaMarkdown({
+      slug: 'rob',
+      name: 'Rob',
+      description: 'Product advisor',
+      persona: {
+        name: 'Rob',
+        audience: { primary: 'PMs', relationship: 'mentor' },
+        personalityProfile: { traits: ['Calm'] },
+        expertise: { primary: ['Discovery'] },
+      },
+    })
+    const res = await app.request('/agents/import', json({ files: { 'persona.md': markdown } }))
+    expect(res.status).toBe(201)
+    const agent = await res.json() as Agent
+    expect(agent.name).toBe('Rob')
+    expect(agent.persona?.audience?.primary).toBe('PMs')
+    expect(agent.persona?.audience?.relationship).toBe('mentor')
+    expect(agent.persona?.expertise?.primary).toEqual(['Discovery'])
+    expect(agent.persona?.personalityProfile?.traits).toEqual(['Calm'])
+  })
+
+  it('rejects an invalid import bundle with 400', async () => {
+    const app = createApp({ registry: await createSeededRegistry() })
+    const res = await app.request('/agents/import', json({ files: {} }))
+    expect(res.status).toBe(400)
+    const empty = await app.request('/agents/import', json({ files: { 'persona.md': 'no frontmatter here' } }))
+    expect(empty.status).toBe(400)
+  })
+
+  it('rejects creating an agent whose persona embeds skills', async () => {
+    const app = createApp({ registry: await createSeededRegistry() })
+    const res = await app.request('/agents', json({
+      name: 'Bad', description: 'x', persona: { name: 'Bad', skills: [] },
+    }))
+    expect(res.status).toBe(400)
+  })
+})

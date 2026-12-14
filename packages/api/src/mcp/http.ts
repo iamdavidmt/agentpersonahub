@@ -1,0 +1,29 @@
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
+import { createMcpServer } from './server.js'
+import { usernameFromHeader } from '../middleware/identity.js'
+import type { Registry } from '../store/registry.js'
+
+/**
+ * Handles one MCP Streamable HTTP request (stateless: a fresh server +
+ * transport per request, JSON responses instead of SSE streams).
+ * Works over any web-standard fetch handler (Hono local server and Lambda).
+ *
+ * The caller's identity is the self-declared `X-Username` header (default
+ * "anonymous"); it is stamped as creator on items the caller creates and
+ * recorded in the audit log for every mutation.
+ */
+export async function handleMcpFetch(registry: Registry, request: Request): Promise<Response> {
+  const username = usernameFromHeader(request.headers.get('x-username') ?? undefined)
+  const server = createMcpServer(registry, username)
+  // Omitting sessionIdGenerator selects stateless mode.
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    enableJsonResponse: true,
+  })
+  await server.connect(transport)
+  try {
+    return await transport.handleRequest(request)
+  } finally {
+    await transport.close().catch(() => undefined)
+    await server.close().catch(() => undefined)
+  }
+}

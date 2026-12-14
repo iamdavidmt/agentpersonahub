@@ -1,0 +1,112 @@
+import { Hono } from 'hono'
+import { parseRevisionRef, RegistryError, type Registry } from '../store/registry.js'
+import type { LicenceId } from '@agenthub/shared'
+
+function errorStatus(code: string): number {
+  return code === 'NOT_FOUND' ? 404 : 400
+}
+
+function callerUsername(c: { get: (key: 'username') => string }): string {
+  return c.get('username') ?? 'anonymous'
+}
+
+export function createSkillRoutes(registry: Registry): Hono {
+  const routes = new Hono()
+
+  // GET /skills — all items by default; ?scope=mine lists items created
+  // with the caller's username; ?username=<creator> lists one creator's items.
+  routes.get('/', async (c) => {
+    const scope = c.req.query('scope')
+    const username = callerUsername(c)
+    const creator = c.req.query('username')
+    const skills = await registry.listSkills({
+      ...(scope === 'mine' ? { username } : creator ? { username: creator } : {}),
+      search: c.req.query('search'),
+      tag: c.req.query('tag'),
+      category: c.req.query('category'),
+    })
+    return c.json(skills)
+  })
+
+  // GET /skills/:id/revisions — revision history (version-on-save), readable
+  // by any caller: anyone viewing a skill may reference its revisions.
+  // Registered before /:username/:slug so "revisions" is not captured as a slug.
+  routes.get('/:id/revisions', async (c) => {
+    const id = c.req.param('id')!
+    const skill = await registry.getSkillById(id)
+    if (!skill) {
+      return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
+    }
+    return c.json(await registry.listSkillRevisions(id))
+  })
+
+  // GET /skills/:username/:slug
+  routes.get('/:username/:slug', async (c) => {
+    const { username, slug } = c.req.param()
+    if (!username || !slug) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
+    const skill = await registry.getSkillBySlug(username, slug)
+    if (!skill) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
+    return c.json(skill)
+  })
+
+  // GET /skills/:username/:slug/:revisionRef — the skill at a referenced
+  // revision: 'latest' (or v<n>/<n>) for an immutable snapshot.
+  routes.get('/:username/:slug/:revisionRef', async (c) => {
+    const { username, slug, revisionRef: rawRef } = c.req.param()
+    if (!username || !slug || !rawRef) {
+      return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
+    }
+    const revisionRef = parseRevisionRef(rawRef)
+    if (!revisionRef) {
+      return c.json({ code: 'VALIDATION_ERROR', message: 'Invalid revision reference.' }, 400)
+    }
+    const skill = await registry.getSkillAtRevision(username, slug, revisionRef)
+    if (!skill) return c.json({ code: 'NOT_FOUND', message: 'Skill revision not found.' }, 404)
+    return c.json(skill)
+  })
+
+  // POST /skills — the caller's username (X-Username header) is recorded as creator
+  routes.post('/', async (c) => {
+    const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
+    const name = typeof body['name'] === 'string' ? body['name'].trim() : ''
+    const description = typeof body['description'] === 'string' ? body['description'].trim() : ''
+    if (!name || !description) {
+      return c.json({ code: 'VALIDATION_ERROR', message: 'name and description are required.' }, 400)
+    }
+    try {
+      const skill = await registry.createSkill(callerUsername(c), {
+        name,
+        description,
+        instructions: typeof body['instructions'] === 'string' ? body['instructions'] : undefined,
+        tags: Array.isArray(body['tags']) ? (body['tags'] as string[]) : undefined,
+        category: body['category'] as never,
+        compatibilityNotes:
+          typeof body['compatibilityNotes'] === 'string' ? body['compatibilityNotes'] : undefined,
+          licence: body['licence'] as LicenceId | undefined,
+      })
+      return c.json(skill, 201)
+    } catch (err) {
+      if (err instanceof RegistryError) {
+        return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
+      }
+      throw err
+    }
+  })
+
+  // PUT /skills/:id — any caller may update; the caller username is audit-logged
+  routes.put('/:id', async (c) => {
+    const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
+    const updated = await registry.updateSkill(c.req.param('id')!, callerUsername(c), body as never)
+    if (!updated) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
+    return c.json(updated)
+  })
+
+  // DELETE /skills/:id — any caller may delete; the caller username is audit-logged
+  routes.delete('/:id', async (c) => {
+    const ok = await registry.deleteSkill(c.req.param('id')!, callerUsername(c))
+    if (!ok) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
+    return c.json({ message: 'Skill deleted.' })
+  })
+
+  return routes
+}

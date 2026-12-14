@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.turbo/
+.idea/
+*.zip
+.env
+.env.*
+!.env.example
+*.js.map
+coverage/
+.DS_Store
+.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfstate.lock.info
+.terraform.lock.hcl

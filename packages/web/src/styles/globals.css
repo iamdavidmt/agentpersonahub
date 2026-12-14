@@ -1,0 +1,85 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Agent Persona Hub brand palette — see docs/design.md.
+       Deep navy/graphite primary, electric blue accent, clean neutrals. */
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 12% 42%;
+    --border: 216 16% 88%;
+    --input: 216 16% 84%;
+    --primary: 222 47% 18%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 222 47% 11%;
+    --accent: 220 14% 96%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --ring: 199 89% 42%;
+    --brand-navy: 222 47% 18%;
+    --brand-accent: 199 89% 36%;
+    --radius: 0.25rem;
+  }
+
+  /* Dark theme (follows the OS colour scheme): deep navy-graphite ground
+     with the same electric accent, lifted for contrast on dark surfaces. */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: 222 47% 8%;
+      --foreground: 210 40% 96%;
+      --muted: 222 30% 15%;
+      --muted-foreground: 215 20% 72%;
+      --border: 222 25% 24%;
+      --input: 222 25% 28%;
+      --primary: 217 71% 46%;
+      --primary-foreground: 0 0% 100%;
+      --secondary: 222 30% 15%;
+      --secondary-foreground: 210 40% 96%;
+      --accent: 222 30% 15%;
+      --accent-foreground: 210 40% 96%;
+      --destructive: 0 72% 58%;
+      --destructive-foreground: 0 0% 100%;
+      --ring: 199 89% 58%;
+      --brand-navy: 213 70% 80%;
+      --brand-accent: 190 90% 58%;
+    }
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Display type for headings only — no margins/padding here (specificity). */
+  h1, h2, h3 {
+    font-family: "Space Grotesk", system-ui, sans-serif;
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}

@@ -1,0 +1,262 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, nextTick } from 'vue'
+import { RouterLink } from 'vue-router'
+import { api } from '@/api/client.js'
+import type { Skill } from '@agenthub/shared'
+
+type SortMode = 'updated' | 'name' | 'created'
+
+const skills = ref<Skill[]>([])
+const loading = ref(true)
+const error = ref('')
+
+const search = ref('')
+const sortMode = ref<SortMode>('updated')
+
+const openMenuId = ref<string | null>(null)
+const confirmDeleteId = ref<string | null>(null)
+
+const filteredSkills = computed(() => {
+  let list = [...skills.value]
+  const q = search.value.trim().toLowerCase()
+  if (q) {
+    list = list.filter((s) => [s.name, s.slug, s.description, ...s.tags].join(' ').toLowerCase().includes(q))
+  }
+  switch (sortMode.value) {
+    case 'name':
+      list.sort((a, b) => a.name.localeCompare(b.name))
+      break
+    case 'created':
+      list.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      break
+    default:
+      list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }
+  return list
+})
+
+async function load(): Promise<void> {
+  loading.value = true
+  error.value = ''
+  try {
+    skills.value = await api.get<Skill[]>('/skills?scope=mine')
+  } catch {
+    error.value = 'Could not reach the API. Is `pnpm dev` running?'
+  } finally {
+    loading.value = false
+  }
+}
+
+function clearFilters(): void {
+  search.value = ''
+}
+
+function toggleMenu(id: string): void {
+  openMenuId.value = openMenuId.value === id ? null : id
+  if (openMenuId.value === null) confirmDeleteId.value = null
+}
+
+function askDelete(id: string): void {
+  confirmDeleteId.value = id
+  // The button that had focus unmounts when the confirm step replaces it;
+  // move focus to the confirm button so the menu does not lose it.
+  void nextTick(() => {
+    document.querySelector<HTMLElement>(`[data-item-id="${id}"] [data-action="confirm-delete"]`)?.focus()
+  })
+}
+
+function onMenuFocusOut(event: FocusEvent): void {
+  // While the delete confirmation is showing, keep the menu open even if a
+  // focus change happens (the clicked button unmounts, dropping focus).
+  if (confirmDeleteId.value) return
+  const current = event.currentTarget as HTMLElement
+  if (!current.contains(event.relatedTarget as Node | null)) {
+    openMenuId.value = null
+    confirmDeleteId.value = null
+  }
+}
+
+async function remove(skill: Skill): Promise<void> {
+  try {
+    await api.delete(`/skills/${skill.id}`)
+    confirmDeleteId.value = null
+    openMenuId.value = null
+    await load()
+  } catch {
+    error.value = 'Could not delete this skill.'
+  }
+}
+
+function formatDate(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-10">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-bold tracking-tight">My Skills</h1>
+        <p class="mt-1 text-sm text-muted-foreground">
+          <span v-if="skills.length">
+            {{ skills.length }} skill{{ skills.length === 1 ? '' : 's' }} ·
+            created with your username
+          </span>
+          <span v-else>Reusable instructions your personas can reference and run.</span>
+        </p>
+      </div>
+      <RouterLink
+        to="/my-skills/new"
+        data-testid="new-skill"
+        class="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+      >
+        + New skill
+      </RouterLink>
+    </div>
+
+    <div v-if="error" role="alert" class="mt-5 flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
+      <span class="text-destructive">{{ error }}</span>
+      <button type="button" data-action="retry" class="font-medium text-primary hover:underline" @click="load">Retry</button>
+    </div>
+
+    <template v-if="!loading">
+      <div v-if="skills.length" class="mt-6 flex flex-wrap items-center gap-2">
+        <input
+          v-model="search"
+          data-testid="manage-search"
+          type="search"
+          placeholder="Search your skills…"
+          aria-label="Search your skills"
+          class="w-full max-w-xs rounded-md border border-input bg-background px-3 py-2 text-sm"
+        />
+        <select
+          v-model="sortMode"
+          data-testid="manage-sort"
+          aria-label="Sort skills"
+          class="ml-auto rounded-md border border-input bg-background px-2 py-2 text-sm"
+        >
+          <option value="updated">Recently updated</option>
+          <option value="created">Newest first</option>
+          <option value="name">Name A–Z</option>
+        </select>
+      </div>
+
+      <div v-if="filteredSkills.length" class="mt-2 border-t border-border">
+        <article
+          v-for="skill in filteredSkills"
+          :key="skill.id"
+          data-item-row
+          :data-item-id="skill.id"
+          class="border-b border-border py-5"
+        >
+          <div class="flex flex-wrap items-start gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <RouterLink
+                  v-if="skill.username"
+                  :to="`/skills/${skill.username}/${skill.slug}`"
+                  class="text-lg font-semibold tracking-tight hover:text-primary"
+                >
+                  {{ skill.name }}
+                </RouterLink>
+                <span v-else class="text-lg font-semibold tracking-tight">{{ skill.name }}</span>
+              </div>
+              <p class="mt-1 max-w-prose text-sm text-muted-foreground line-clamp-2">{{ skill.description }}</p>
+              <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <span v-if="skill.username">@{{ skill.username }}</span>
+                <span v-if="skill.licence" class="font-mono">{{ skill.licence }}</span>
+                <span v-if="skill.revision !== undefined" class="font-mono">rev {{ skill.revision }}</span>
+                <span v-if="formatDate(skill.updatedAt)">Updated {{ formatDate(skill.updatedAt) }}</span>
+                <span v-if="skill.category">{{ skill.category }}</span>
+                <span v-for="tag in skill.tags" :key="tag">#{{ tag }}</span>
+              </p>
+            </div>
+
+            <div class="flex shrink-0 flex-wrap items-center gap-2">
+              <RouterLink
+                v-if="skill.username"
+                :to="`/skills/${skill.username}/${skill.slug}/edit`"
+                data-action="edit-item"
+                class="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
+              >
+                Edit
+              </RouterLink>
+              <div class="relative" @focusout="onMenuFocusOut">
+                <button
+                  type="button"
+                  data-action="more-menu"
+                  aria-haspopup="menu"
+                  :aria-expanded="openMenuId === skill.id"
+                  class="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
+                  @click="toggleMenu(skill.id)"
+                >
+                  More ▾
+                </button>
+                <div
+                  v-if="openMenuId === skill.id"
+                  role="menu"
+                  class="absolute right-0 top-full z-20 mt-1 w-60 rounded-md border border-border bg-background p-1 shadow-lg"
+                >
+                  <template v-if="confirmDeleteId !== skill.id">
+                    <RouterLink
+                      v-if="skill.username"
+                      role="menuitem"
+                      :to="`/skills/${skill.username}/${skill.slug}`"
+                      class="block rounded px-2 py-1.5 text-sm hover:bg-muted"
+                    >
+                      View skill page
+                    </RouterLink>
+                    <hr class="my-1 border-border" />
+                    <button type="button" role="menuitem" data-action="delete-item" class="block w-full rounded px-2 py-1.5 text-left text-sm text-destructive hover:bg-muted" @click="askDelete(skill.id)">
+                      Delete skill…
+                    </button>
+                  </template>
+                  <template v-else>
+                    <p class="px-2 py-1.5 text-sm">Delete <span class="font-medium">{{ skill.name }}</span> permanently?</p>
+                    <div class="flex gap-2 px-2 pb-1.5 pt-1">
+                      <button type="button" data-action="confirm-delete" class="rounded-md border border-destructive/50 px-2.5 py-1 text-sm font-medium text-destructive hover:bg-muted" @click="remove(skill)">
+                        Delete permanently
+                      </button>
+                      <button type="button" data-action="cancel-delete" class="rounded-md border border-border px-2.5 py-1 text-sm hover:bg-muted" @click="confirmDeleteId = null">
+                        Cancel
+                      </button>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </article>
+      </div>
+
+      <div v-else-if="skills.length" class="mt-8 rounded-lg border border-dashed border-border px-4 py-10 text-center">
+        <p class="font-medium">No skills match your search or filters.</p>
+        <button type="button" data-action="clear-filters" class="mt-3 rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted" @click="clearFilters">
+          Clear search and filters
+        </button>
+      </div>
+    </template>
+
+    <div
+      v-if="!loading && !error && skills.length === 0"
+      class="mt-8 rounded-lg border border-dashed border-border px-4 py-10 text-center"
+    >
+      <h2 class="text-lg font-semibold">No skills yet</h2>
+      <p class="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+        Create your first skill here, or let your agent create one through MCP.
+        Skills are reusable instructions installed separately from personas.
+      </p>
+      <RouterLink to="/my-skills/new" data-action="empty-create" class="mt-4 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+        Create your first skill
+      </RouterLink>
+    </div>
+
+    <p v-if="loading" class="mt-8 text-muted-foreground">Loading your skills…</p>
+  </div>
+</template>

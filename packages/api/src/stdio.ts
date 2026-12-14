@@ -1,0 +1,25 @@
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { createMcpServer } from './mcp/server.js'
+import { createRegistryForLocalDev } from './store/factory.js'
+import { usernameFromHeader } from './middleware/identity.js'
+
+/**
+ * stdio MCP entry point: agent harnesses that spawn a local process
+ * (e.g. `tsx src/stdio.ts`) can talk to Agent Persona Hub over stdin/stdout.
+ * Storage follows the usual selection (STORAGE / DYNAMODB_ENDPOINT);
+ * with neither set it uses an empty in-memory registry private to this
+ * process — set DYNAMODB_ENDPOINT=http://localhost:8000 (and run
+ * `docker compose up -d`) to share the local DynamoDB with the HTTP API.
+ *
+ * Caller identity is the AGENTHUB_USERNAME environment variable
+ * (default "anonymous"), stamped on created items and audit-logged.
+ */
+async function main(): Promise<void> {
+  const registry = await createRegistryForLocalDev()
+  const username = usernameFromHeader(process.env['AGENTHUB_USERNAME'])
+  const server = createMcpServer(registry, username)
+  const transport = new StdioServerTransport()
+  await server.connect(transport)
+}
+
+void main()
