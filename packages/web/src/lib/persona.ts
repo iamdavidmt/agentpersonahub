@@ -281,12 +281,22 @@ export function buildOpenClawInstallInstructions(agent: Agent): string {
  * Base URL agents should use to reach this API/MCP server: the configured
  * VITE_API_URL when present, otherwise derived from the host this page was
  * loaded from (so LAN access yields that host on :3001, not localhost).
+ * A relative VITE_API_URL (e.g. "/api", baked into the Docker image where
+ * Caddy serves web + API from one origin) is absolutised against the page
+ * origin so URLs built from it for external agents/clients stay full URLs.
  */
 export function defaultApiBase(): string {
-  return import.meta.env['VITE_API_URL']
-    ?? (typeof window !== 'undefined'
-      ? `${window.location.protocol}//${window.location.hostname}:3001`
-      : 'http://localhost:3001')
+  const configured = import.meta.env['VITE_API_URL']?.trim()
+  if (configured) {
+    const base = configured.replace(/\/+$/, '')
+    if (/^https?:\/\//i.test(base)) return base
+    return typeof window !== 'undefined'
+      ? `${window.location.origin}${base.startsWith('/') ? base : `/${base}`}`
+      : base
+  }
+  return typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname}:3001`
+    : 'http://localhost:3001'
 }
 
 /**

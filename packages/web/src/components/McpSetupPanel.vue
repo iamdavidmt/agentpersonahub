@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { AGENTHUB_MCP_SKILL, AGENTHUB_MCP_SKILL_HANDLE } from '@agenthub/shared'
+import { defaultApiBase as resolveDefaultApiBase } from '@/lib/persona.js'
 
-// Default API base: explicit build-time env wins; otherwise derive from the
-// host the web UI itself was loaded from (so opening the UI via a LAN IP
-// yields that same host:3001 instead of localhost).
-const defaultApiBase = import.meta.env['VITE_API_URL']
-  ?? (typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:3001`
-    : 'http://localhost:3001')
+// Default API base (see defaultApiBase in lib/persona): explicit build-time
+// env wins (absolutised when relative, e.g. "/api" behind the Docker Caddy
+// proxy); otherwise derived from the host the web UI itself was loaded from
+// (so opening the UI via a LAN IP yields that same host:3001 instead of
+// localhost in host dev).
+const defaultApiBase = resolveDefaultApiBase()
 
 const customHost = ref('')
 
-/** Normalises user input like "192.168.1.42:3001", "https://api.example.com/" or ".../mcp" to a bare origin. */
+/** Normalises user input like "192.168.1.42:8080", "https://api.example.com/" or ".../mcp" to a bare origin. */
 function normalizeHost(input: string): string {
   let value = input.trim()
   if (!value) return defaultApiBase.replace(/\/+$/, '')
@@ -65,13 +65,13 @@ async function checkConnection(): Promise<void> {
       v-model="customHost"
       data-testid="custom-host-input"
       type="text"
-      placeholder="Leave blank for this machine, or enter e.g. 192.168.1.42:3001"
+      placeholder="Leave blank for this machine, or enter e.g. 192.168.1.42:8080"
       class="mt-1.5 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm"
     />
     <p class="mt-1.5 text-xs text-muted-foreground">
       <span class="font-medium text-foreground">localhost only works when your agent runs on this same machine.</span>
       Over a network, enter a host reachable from the machine running your agent: your LAN IP
-      (e.g. <span class="font-mono">192.168.1.42:3001</span>) at home, or your public
+      (e.g. <span class="font-mono">192.168.1.42:8080</span>) at home, or your public
       <span class="font-mono">https://…</span> host when deployed. Leave blank to use
       <span class="font-mono">{{ defaultApiBase }}</span> (derived from how you opened this page).
     </p>

@@ -50,30 +50,36 @@ services:
       STORAGE: dynamo
       DYNAMODB_ENDPOINT: http://dynamodb:8000
       PORT: "3001"
-    ports: ["3001:3001"]
     depends_on:
       dynamodb:
         condition: service_healthy
 
   web:
     image: ghcr.io/iamdavidmt/agentpersonahub/web:latest
-    ports: ["5173:5173"]
     depends_on: [api]
+
+  # Single published entry point: Caddy serves the web UI and proxies the
+  # API (see Caddyfile). web (:5173) and api (:3001) stay internal-only.
+  caddy:
+    image: ghcr.io/iamdavidmt/agentpersonahub/caddy:latest
+    ports: ["8080:8080"]
+    depends_on: [web, api]
 
 volumes:
   dynamodb-data:
 ```
 
-Then open <http://localhost:5173> (web UI), <http://localhost:3001/health>
-(API), and point your agent at the MCP endpoint
-<http://localhost:3001/mcp> — or give it <http://localhost:3001/llms.txt>
-for full connection instructions. Data persists in the
-`dynamodb-data` volume (`docker compose down -v` wipes it; the app
-starts empty the first time). The prebuilt web image points the
-browser at `http://localhost:3001`, so open the UI from the machine
-running Docker; from another machine, rebuild the web image with
-`--build-arg VITE_API_URL=http://YOUR-HOST:3001` instead (see
-`docker/web/Dockerfile`).
+Then open <http://localhost:8080> (web UI — API and MCP are served from
+the same origin by the Caddy proxy), check
+<http://localhost:8080/health> (API; also at `/api/health`), and point
+your agent at the MCP endpoint <http://localhost:8080/mcp> — or give it
+<http://localhost:8080/llms.txt> for full connection instructions. Data
+persists in the `dynamodb-data` volume (`docker compose down -v` wipes
+it; the app starts empty the first time). The prebuilt web image calls
+the API same-origin (built with `VITE_API_URL=/api`, proxied by Caddy to
+the api service), so the UI also works when opened from another machine
+via this host's LAN IP/hostname on `:8080` — no rebuild with a
+host-specific API URL is needed.
 
 **Lightest option (agents/MCP only, no web UI):** a single API
 container with the in-memory registry — nothing else to run, data
@@ -95,16 +101,19 @@ API/MCP, and DynamoDB Local (`pnpm install` first is only needed for
 host-side development below):
 
 ```sh
-pnpm start     # docker compose up --build (all three services)
+pnpm start     # docker compose up --build (the whole stack)
 ```
 
 Equivalently, by hand: `docker compose up --build`. Stop with Ctrl+C, or
 `docker compose down` in detached mode.
 
-All three services live in the root `docker-compose.yml` (Dockerfiles in
-`docker/api/` and `docker/web/`; the web bundle is built with
-`VITE_API_URL=http://localhost:3001` since the browser reaches the API via
-the host-mapped port). Data persists in the `dynamodb-data` volume. On
+All the services live in the root `docker-compose.yml` (Dockerfiles in
+`docker/api/` and `docker/web/`, plus `Dockerfile.caddy`/`Caddyfile` at the
+root for the proxy; only Caddy publishes a host port — `:8080` — while web
+`:5173` and api `:3001` stay on the internal Docker network. The web
+bundle is built with `VITE_API_URL=/api`, so the browser calls the API
+same-origin via Caddy, which strips the `/api` prefix before proxying to
+the API's root-mounted routes). Data persists in the `dynamodb-data` volume. On
 first start the API creates the `agenthub` table (single-table schema in
 `packages/api/src/db/keys.ts`) and starts **empty** — no personas or
 skills are seeded; restarts reuse existing data. To wipe everything:
@@ -113,13 +122,21 @@ delete the table (or `docker compose down -v`) and restart.
 Prefer the hot-reloading host dev servers? Start only the database with
 `docker compose up -d dynamodb`, then `pnpm dev` on the host.
 
-The full stack (Docker or `pnpm dev`) gives you:
+The full Docker stack gives you (single published port, via Caddy):
 
 | Service | URL |
 |---|---|
-| Web UI | http://localhost:5173 |
-| API (REST) | http://localhost:3001/health |
-| **MCP server** | **http://localhost:3001/mcp** (Streamable HTTP) |
+| Web UI | http://localhost:8080/ |
+| API (REST) | http://localhost:8080/api/… (e.g. http://localhost:8080/api/agents) |
+| API health | http://localhost:8080/health (also `/api/health`) |
+| **MCP server** | **http://localhost:8080/mcp** (Streamable HTTP; also `/api/mcp`) |
+
+The REST/API paths in the tables below are relative to the API root
+(`/agents`, `/mcp`, …): under Docker prefix them with `/api` (or use the
+root `/mcp`, `/health`, `/llms.txt` aliases Caddy also proxies). Host dev
+(`pnpm dev`, no Caddy/Docker) is unchanged: web UI on
+http://localhost:5173, API/MCP directly on http://localhost:3001
+(e.g. http://localhost:3001/mcp).
 
 No Docker handy? Run just the API with the in-memory registry instead
 (starts empty; data resets on restart; no web UI):
@@ -164,8 +181,12 @@ listed with defaults in `packages/api/.env.example` and
 Agents and MCP clients connect to Agent Persona Hub over **Streamable HTTP**:
 
 ```
-http://localhost:3001/mcp
+http://localhost:8080/mcp
 ```
+
+(that's the Docker/Caddy stack; host dev servers instead serve MCP
+directly at `http://localhost:3001/mcp` — and `/api/mcp` works too behind
+Caddy.)
 
 Tools exposed:
 
@@ -202,9 +223,9 @@ only seeded in the demo/test fixture registry via
 there and llms.txt tells the agent to continue with the llms.txt
 instructions directly as the fallback. Give your agent the **full**
 llms.txt URL for whichever host it
-can reach: `http://localhost:3001/llms.txt` only when the agent runs on this
-same machine; over a LAN use this machine's IP (e.g.
-`http://192.168.1.42:3001/llms.txt`, MCP at `…:3001/mcp`); when deployed use
+can reach: `http://localhost:8080/llms.txt` only when the agent runs on this
+same machine (host dev servers: `http://localhost:3001/llms.txt`); over a LAN use this machine's IP (e.g.
+`http://192.168.1.42:8080/llms.txt`, MCP at `…:8080/mcp`); when deployed use
 your public host (`https://your-host/llms.txt`). The home page's MCP section
 has a **Custom host** field that builds these full URLs (and a ready-to-paste
 client config) for you, and llms.txt itself prints both full URLs explicitly.
@@ -226,7 +247,7 @@ Generic (any MCP client that supports remote Streamable HTTP servers):
 {
   "mcpServers": {
     "agenthub": {
-      "url": "http://localhost:3001/mcp"
+      "url": "http://localhost:8080/mcp"
     }
   }
 }
@@ -250,15 +271,17 @@ prefer the HTTP endpoint when the dev server is running, or set
 
 ### Try it with curl
 
+Against the Docker stack (host dev servers: substitute `:3001` for `:8080`):
+
 ```sh
 # tools/list
-curl -s http://localhost:3001/mcp \
+curl -s http://localhost:8080/mcp \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 
 # list personas
-curl -s http://localhost:3001/mcp \
+curl -s http://localhost:8080/mcp \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_agents","arguments":{}}}'
@@ -269,6 +292,10 @@ a real MCP client over HTTP, creates a persona through MCP, and asserts it is
 visible over REST.
 
 ## REST API (local)
+
+Paths below are relative to the API root. In the Docker stack address
+them as `http://localhost:8080/api/<path>` (Caddy strips `/api`); in host
+dev use `http://localhost:3001/<path>`.
 
 | Endpoint | Description |
 |---|---|
@@ -341,7 +368,9 @@ packages/
             `Registry` interface (selected by `store/factory.ts`),
             identity (X-Username) + rate-limit middleware, MCP server + stdio entry
   web/      Vue 3 + Vite UI (shadcn-vue styling, Tailwind)
-docker/     Dockerfiles for the API and web images (see docker-compose.yml)
+docker/     Dockerfiles for the API and web images (see docker-compose.yml);
+            Dockerfile.caddy + Caddyfile at the root are the reverse proxy
+            (single published :8080 port in Docker)
 docs/       Persona format, distribution spec and design system
 scripts/    start.sh — `pnpm start`, the whole stack in Docker
 .github/    CI (build/test/lint) and Docker image publishing workflows
