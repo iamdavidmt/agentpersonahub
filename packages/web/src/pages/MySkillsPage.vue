@@ -207,12 +207,12 @@ onMounted(load)
                       v-if="skill.username"
                       role="menuitem"
                       :to="`/skills/${skill.username}/${skill.slug}`"
-                      class="block rounded px-2 py-1.5 text-sm hover:bg-muted"
+                      class="block rounded-lg px-2 py-1.5 text-sm hover:bg-muted"
                     >
                       View skill page
                     </RouterLink>
                     <hr class="my-1 border-border" />
-                    <button type="button" role="menuitem" data-action="delete-item" class="block w-full rounded px-2 py-1.5 text-left text-sm text-destructive hover:bg-muted" @click="askDelete(skill.id)">
+                    <button type="button" role="menuitem" data-action="delete-item" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm text-destructive hover:bg-muted" @click="askDelete(skill.id)">
                       Delete skill…
                     </button>
                   </template>
