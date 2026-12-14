@@ -59,7 +59,7 @@ services:
     depends_on: [api]
 
   # Single published entry point: Caddy serves the web UI and proxies the
-  # API (see Caddyfile). web (:5173) and api (:3001) stay internal-only.
+  # API (see docker/caddy/Caddyfile). web (:5173) and api (:3001) stay internal-only.
   caddy:
     image: ghcr.io/iamdavidmt/agentpersonahub/caddy:latest
     ports: ["8080:8080"]
@@ -108,8 +108,7 @@ Equivalently, by hand: `docker compose up --build`. Stop with Ctrl+C, or
 `docker compose down` in detached mode.
 
 All the services live in the root `docker-compose.yml` (Dockerfiles in
-`docker/api/` and `docker/web/`, plus `Dockerfile.caddy`/`Caddyfile` at the
-root for the proxy; only Caddy publishes a host port — `:8080` — while web
+`docker/api/`, `docker/web/` and `docker/caddy/`; only Caddy publishes a host port — `:8080` — while web
 `:5173` and api `:3001` stay on the internal Docker network. The web
 bundle is built with `VITE_API_URL=/api`, so the browser calls the API
 same-origin via Caddy, which strips the `/api` prefix before proxying to
@@ -368,9 +367,9 @@ packages/
             `Registry` interface (selected by `store/factory.ts`),
             identity (X-Username) + rate-limit middleware, MCP server + stdio entry
   web/      Vue 3 + Vite UI (shadcn-vue styling, Tailwind)
-docker/     Dockerfiles for the API and web images (see docker-compose.yml);
-            Dockerfile.caddy + Caddyfile at the root are the reverse proxy
-            (single published :8080 port in Docker)
+docker/     Dockerfiles for the API, web and Caddy images (see
+            docker-compose.yml; Caddy is the reverse proxy on the single
+            published :8080 port in Docker)
 docs/       Persona format, distribution spec and design system
 scripts/    start.sh — `pnpm start`, the whole stack in Docker
 .github/    CI (build/test/lint) and Docker image publishing workflows

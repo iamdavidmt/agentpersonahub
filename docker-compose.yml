@@ -68,11 +68,11 @@ services:
 
   # Single entry point: web UI at :8080/, REST under :8080/api/* (prefix
   # stripped by Caddy), MCP/health/llms.txt at :8080/mcp, /health,
-  # /llms.txt. See Caddyfile.
+  # /llms.txt. See docker/caddy/Caddyfile.
   caddy:
     build:
       context: .
-      dockerfile: Dockerfile.caddy
+      dockerfile: docker/caddy/Dockerfile
     ports:
       - "8080:8080"
     depends_on:

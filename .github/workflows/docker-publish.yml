@@ -89,7 +89,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Caddy proxy image (stock caddy:2-alpine + the repo Caddyfile): the
+      # Caddy proxy image (stock caddy:2-alpine + docker/caddy/Caddyfile): the
       # single published entry point (:8080) for the pulled-image stack, so
       # users never need a clone/build to run the combined web+API stack.
       - name: Docker metadata (Caddy)
@@ -109,7 +109,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: Dockerfile.caddy
+          file: docker/caddy/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
           tags: ${{ steps.meta-caddy.outputs.tags }}
