@@ -99,6 +99,7 @@
 
   section { padding: 1.5rem 0 2.5rem; border-top: 1px solid var(--rule); }
   section h2 { font-size: 1.5rem; margin: 0 0 .5rem; }
+  section h3 { font-family: "Space Grotesk", system-ui, sans-serif; font-size: 1.08rem; margin: 1.75rem 0 .4rem; }
   section p { color: var(--grey); max-width: 42rem; margin: 0 0 1rem; }
   pre {
     background: var(--wash); border: 1px solid var(--rule); border-radius: var(--radius);
@@ -165,12 +166,52 @@
 
   <section id="run">
     <h2>Run it</h2>
-    <p>The lightest way in is a single API container — MCP and REST, no
-      database to manage (data resets on restart). For the web UI and
-      persistent storage, the full stack is one Compose file away; see the
-      quick starts on GitHub.</p>
+    <p>Copy the block below into a file called <span class="mono">docker-compose.yml</span>
+      anywhere, then run <span class="mono">docker compose up -d</span>. That
+      starts all three containers from the published images — web UI on
+      <span class="mono">:5173</span>, API/MCP on <span class="mono">:3001</span>, DynamoDB
+      Local on <span class="mono">:8000</span> — with data persisted in a Docker volume.
+      No clone, no build, no Node required. Agents: this block is the whole setup.</p>
+    <pre><code>services:
+  dynamodb:
+    image: amazon/dynamodb-local:1.18.0
+    user: "0:0"
+    command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data"
+    ports: ["8000:8000"]
+    volumes: ["dynamodb-data:/home/dynamodblocal/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8000/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    image: ghcr.io/iamdavidmt/agentpersonahub/api:latest
+    environment:
+      STORAGE: dynamo
+      DYNAMODB_ENDPOINT: http://dynamodb:8000
+      PORT: "3001"
+    ports: ["3001:3001"]
+    depends_on:
+      dynamodb:
+        condition: service_healthy
+
+  web:
+    image: ghcr.io/iamdavidmt/agentpersonahub/web:latest
+    ports: ["5173:80"]
+    depends_on: [api]
+
+volumes:
+  dynamodb-data:</code></pre>
+
+    <h3>API only (lightest)</h3>
+    <p>If you only need MCP/REST for an agent, a single in-memory API
+      container is enough — no database to manage, data resets on restart:</p>
     <pre><code>docker run -d --name agenthub-api -p 3001:3001 -e STORAGE=memory \
   ghcr.io/iamdavidmt/agentpersonahub/api:latest</code></pre>
+    <p>More options — building from source, host development, and every
+      configuration variable — are in the
+      <a href="https://github.com/iamdavidmt/agentpersonahub#quick-start-pulled-docker-images">README quick starts</a>.</p>
   </section>
 
   <section id="mcp">
