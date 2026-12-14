@@ -376,7 +376,10 @@ DYNAMODB_INTEGRATION=1 DYNAMODB_ENDPOINT=http://localhost:8000 \
   `lambda.zip` by the API build) and selects `DynamoRegistry`
   automatically in AWS; you'd provision a table with the schema in
   `packages/api/src/db/keys.ts` yourself. GitHub Actions CI and Docker
-  image publishing live in `.github/workflows/`. There is deliberately
+  image publishing live in `.github/workflows/`. Pushing a `v*` tag
+  (e.g. `v0.1.0`) publishes version-tagged images (`:<version>`,
+  `:<major>.<minor>`) and cuts a GitHub release with auto-generated
+  notes; suffix tags like `v0.1.0-rc.1` become prereleases. There is deliberately
   no login system — identity is a self-declared username recorded in
   the audit log (see [SECURITY.md](SECURITY.md)).
 - **Local mode trade-off:** with Docker, data persists in DynamoDB Local's
