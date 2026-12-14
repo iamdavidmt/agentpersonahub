@@ -1,4 +1,6 @@
-# Full local stack in Docker: web (:5173) → api/MCP (:3001) → DynamoDB (:8000).
+# Full local stack in Docker: Caddy (:8080, the only published web/API port)
+# → web (:5173, internal only) / api/MCP (:3001, internal only) → DynamoDB
+# (:8000, published for host-side dev tools).
 # Usage: `docker compose up --build` (or `pnpm start`). Data persists in the
 # dynamodb-data volume; `docker compose down -v` wipes it.
 services:
@@ -32,8 +34,7 @@ services:
       # to the dynamodb container (localhost would be the api container).
       DYNAMODB_ENDPOINT: http://dynamodb:8000
       PORT: "3001"
-    ports:
-      - 3001:3001
+    # No host port: reached only via Caddy (:8080, see caddy service below).
     depends_on:
       dynamodb:
         condition: service_healthy
@@ -49,11 +50,12 @@ services:
       context: .
       dockerfile: docker/web/Dockerfile
       args:
-        # Baked into the JS bundle at build time: the browser (on the host)
-        # reaches the API via the host-mapped port, hence localhost.
-        VITE_API_URL: http://localhost:3001
-    ports:
-      - 5173:5173
+        # Baked into the JS bundle at build time: same-origin /api routes,
+        # which Caddy (the only published port, :8080) proxies to the api
+        # service. Relative (not http://localhost:...) so the UI works from
+        # any host that can reach :8080, not just the Docker host itself.
+        VITE_API_URL: /api
+    # No host port: reached only via Caddy (:8080, see caddy service below).
     depends_on:
       api:
         condition: service_healthy
@@ -63,6 +65,22 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+
+  # Single entry point: web UI at :8080/, REST under :8080/api/* (prefix
+  # stripped by Caddy), MCP/health/llms.txt at :8080/mcp, /health,
+  # /llms.txt. See Caddyfile.
+  caddy:
+    build:
+      context: .
+      dockerfile: Dockerfile.caddy
+    ports:
+      - "8080:8080"
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   dynamodb-data:

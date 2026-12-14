@@ -1,0 +1,26 @@
+# Agent Persona Hub reverse proxy: the single published entry point in
+# Docker (caddy service in docker-compose.yml, host :8080 -> container :8080).
+# web (:5173) and api (:3001) stay on the internal Docker network only.
+
+:8080 {
+	# Browser REST calls use the /api prefix (the web bundle is built with
+	# VITE_API_URL=/api). Strip it because the API mounts its routes at the
+	# root (/agents, /skills, /audit, ...), which would otherwise collide
+	# with the SPA's own routes (/skills, /audit, /:username, ...).
+	@api path /api /api/*
+	handle @api {
+		uri strip_prefix /api
+		reverse_proxy api:3001
+	}
+
+	# The API's public root endpoints, at the paths llms.txt and the web UI
+	# derive from the request host (no collision with SPA routes).
+	@api_root path /mcp /llms.txt /health
+	handle @api_root {
+		reverse_proxy api:3001
+	}
+
+	handle {
+		reverse_proxy web:5173
+	}
+}

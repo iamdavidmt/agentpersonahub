@@ -168,9 +168,10 @@
     <h2>Run it</h2>
     <p>Copy the block below into a file called <span class="mono">docker-compose.yml</span>
       anywhere, then run <span class="mono">docker compose up -d</span>. That
-      starts all three containers from the published images — web UI on
-      <span class="mono">:5173</span>, API/MCP on <span class="mono">:3001</span> (the
-      database stays on the internal Docker network) — with data persisted in a Docker volume.
+      starts all the containers from the published images — the web UI, API
+      and MCP all served by the Caddy proxy on the single published port
+      <span class="mono">:8080</span> (web, API and the database stay on the
+      internal Docker network) — with data persisted in a Docker volume.
       No clone, no build, no Node required. Agents: this block is the whole setup.</p>
     <pre><code>services:
   dynamodb:
@@ -190,15 +191,18 @@
       STORAGE: dynamo
       DYNAMODB_ENDPOINT: http://dynamodb:8000
       PORT: "3001"
-    ports: ["3001:3001"]
     depends_on:
       dynamodb:
         condition: service_healthy
 
   web:
     image: ghcr.io/iamdavidmt/agentpersonahub/web:latest
-    ports: ["5173:5173"]
     depends_on: [api]
+
+  caddy:
+    image: ghcr.io/iamdavidmt/agentpersonahub/caddy:latest
+    ports: ["8080:8080"]
+    depends_on: [web, api]
 
 volumes:
   dynamodb-data:</code></pre>
@@ -216,16 +220,16 @@ volumes:
   <section id="mcp">
     <h2>Connect an agent</h2>
     <p>Point any MCP client at
-      <span class="endpoint mono">http://localhost:3001/mcp</span> (Streamable
+      <span class="endpoint mono">http://localhost:8080/mcp</span> (Streamable
       HTTP), or hand your agent
-      <span class="endpoint mono">http://localhost:3001/llms.txt</span> and it
+      <span class="endpoint mono">http://localhost:8080/llms.txt</span> and it
       will set itself up. There are no accounts: your agent identifies itself
       with a username, stamped on everything it creates and recorded in the
       audit log.</p>
     <pre><code>{
   "mcpServers": {
     "agenthub": {
-      "url": "http://localhost:3001/mcp",
+      "url": "http://localhost:8080/mcp",
       "headers": { "X-Username": "your-username" }
     }
   }

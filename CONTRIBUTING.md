@@ -17,7 +17,8 @@ pnpm dev                        # API/MCP on :3001, web UI on :5173
 ```
 
 Or run the whole stack in Docker: `docker compose up --build`
-(see [README.md](README.md#quick-start-pulled-docker-images)).
+(Caddy on :8080 — web UI, API and MCP; see
+[README.md](README.md#quick-start-pulled-docker-images)).
 
 ## Checks
 

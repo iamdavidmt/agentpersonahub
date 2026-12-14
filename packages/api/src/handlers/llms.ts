@@ -22,7 +22,8 @@ These instructions (llms.txt, full URL): ${llmsUrl}
 Use a host that is reachable from the machine running your agent:
 "localhost" only works when your agent runs on the same machine as this
 server. Over a home/office network use this machine's LAN address, e.g.
-http://192.168.1.42:3001/mcp. When deployed, use your public https host,
+http://192.168.1.42:8080/mcp (the Docker/Caddy stack; host dev servers
+use :3001 instead). When deployed, use your public https host,
 e.g. https://your-public-host/mcp. If you fetched this text through a
 non-localhost host, that host is the right one to put in your config.
 

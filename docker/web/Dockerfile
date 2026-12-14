@@ -16,10 +16,14 @@ COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY packages/web packages/web
 
-# The API URL is baked into the bundle at build time. The browser runs on
-# the host, so it must reach the API via the host-mapped port (localhost),
-# not the compose service name.
-ARG VITE_API_URL=http://localhost:3001
+# The API URL is baked into the bundle at build time. Default is the
+# relative same-origin "/api": the browser calls the Caddy proxy serving
+# this UI (the only published port, :8080), which forwards /api/* to the
+# api service — so the UI works from any host that can reach the proxy,
+# not just localhost. Override only for a standalone deployment where the
+# web origin is served separately from the API (host `pnpm dev` uses
+# http://localhost:3001 via packages/web/.env instead; see .env.example).
+ARG VITE_API_URL=/api
 ENV VITE_API_URL=$VITE_API_URL
 RUN pnpm --filter @agenthub/shared build \
  && pnpm --filter @agenthub/web build

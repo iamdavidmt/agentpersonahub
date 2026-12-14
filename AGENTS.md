@@ -15,7 +15,7 @@ pnpm test                          # turbo: api + web test suites
 pnpm lint                          # eslint (api + web), must be clean
 pnpm dev                           # host dev servers (needs DynamoDB Local)
 docker compose up -d dynamodb      # DynamoDB Local on :8000 only
-docker compose up --build          # full stack in Docker (:5173/:3001)
+docker compose up --build          # full stack in Docker (Caddy on :8080; web/api internal-only)
 STORAGE=memory pnpm --filter @agenthub/api dev   # API only, no database
 ```
 

@@ -1,4 +1,9 @@
-const BASE_URL = import.meta.env['VITE_API_URL'] ?? 'http://localhost:3001'
+// Absolute (host dev: http://localhost:3001) or relative same-origin
+// (Docker/Caddy: "/api", proxied to the api service) — both work with the
+// `${BASE_URL}${path}` fetches below. Unset/empty falls back to the host-dev
+// direct API port.
+const configuredBaseUrl = import.meta.env['VITE_API_URL']?.trim()
+const BASE_URL = configuredBaseUrl ? configuredBaseUrl.replace(/\/+$/, '') : 'http://localhost:3001'
 
 /**
  * Caller identity: there are no accounts or authentication. The web UI asks
