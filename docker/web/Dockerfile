@@ -27,4 +27,4 @@ RUN pnpm --filter @agenthub/shared build \
 FROM nginx:alpine
 COPY docker/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/packages/web/dist /usr/share/nginx/html
-EXPOSE 80
+EXPOSE 5173
