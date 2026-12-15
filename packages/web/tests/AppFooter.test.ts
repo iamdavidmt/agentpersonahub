@@ -62,7 +62,7 @@ describe('AppFooter version display (#37)', () => {
     expect(text).not.toContain('docker compose pull')
   })
 
-  it('update dialog shows compose commands for compose deployments', async () => {
+  it('update dialog shows from-source compose commands for compose deployments', async () => {
     vi.stubGlobal('fetch', mockVersionFetch('compose'))
     const wrapper = await mountFooter()
     await flushPromises()
@@ -71,8 +71,11 @@ describe('AppFooter version display (#37)', () => {
     await flushPromises()
 
     const text = wrapper.text()
-    expect(text).toContain('docker compose pull')
-    expect(text).toContain('docker compose up -d')
+    // The split api/web/caddy images are no longer published (#40), so the
+    // compose stack updates by rebuilding from source, not compose pull.
+    expect(text).toContain('git pull')
+    expect(text).toContain('docker compose up -d --build')
+    expect(text).not.toContain('docker compose pull')
     expect(text).not.toContain('docker stop agent-persona-hub')
   })
 

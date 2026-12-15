@@ -37,7 +37,6 @@ const SINGLE_CONTAINER_COMMANDS = [
   '  -v persona-data:/data ghcr.io/iamdavidmt/agentpersonahub:latest',
 ].join('\n')
 
-const COMPOSE_PULL_COMMANDS = ['docker compose pull', 'docker compose up -d'].join('\n')
 const COMPOSE_SOURCE_COMMANDS = ['git pull', 'docker compose up -d --build'].join('\n')
 const HOST_COMMANDS = ['git pull', 'pnpm install', 'pnpm dev'].join('\n')
 
@@ -119,14 +118,8 @@ async function copyCommands(commands: string): Promise<void> {
 
       <template v-else-if="deployment === 'compose'">
         <p class="mt-4 text-sm text-muted-foreground">
-          With the pulled images, update and recreate the services. Your data volume is untouched.
-        </p>
-        <pre class="mt-2 overflow-x-auto rounded-md border border-border bg-muted/50 p-3 font-mono text-xs">{{ COMPOSE_PULL_COMMANDS }}</pre>
-        <button type="button" data-testid="copy-update-compose-pull" class="mt-2 text-sm font-medium text-primary hover:underline" @click="copyCommands(COMPOSE_PULL_COMMANDS)">
-          Copy commands
-        </button>
-        <p class="mt-3 text-sm text-muted-foreground">
-          If you built the stack from this repo instead, pull the new source and rebuild:
+          This stack is built from source (the split images are no longer published). Pull the
+          latest code and rebuild/recreate the services — your data volume is untouched.
         </p>
         <pre class="mt-2 overflow-x-auto rounded-md border border-border bg-muted/50 p-3 font-mono text-xs">{{ COMPOSE_SOURCE_COMMANDS }}</pre>
         <button type="button" data-testid="copy-update-compose-source" class="mt-2 text-sm font-medium text-primary hover:underline" @click="copyCommands(COMPOSE_SOURCE_COMMANDS)">

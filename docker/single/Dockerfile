@@ -8,9 +8,9 @@
 #   docker run -d --name agent-persona-hub -p 8080:8080 \
 #     -v persona-data:/data ghcr.io/iamdavidmt/agentpersonahub:latest
 #
-# The multi-container images (docker/api, docker/web, docker/caddy) remain
-# for development and advanced setups. Build context is the repo root
-# (pnpm workspace); see docker-compose.yml.
+# The multi-container images (docker/api, docker/web, docker/caddy) are no
+# longer published; they remain for local from-source compose builds. Build
+# context is the repo root (pnpm workspace); see docker-compose.yml.
 FROM node:26-bookworm-slim AS builder
 RUN npm install -g pnpm@9.14.4
 WORKDIR /app

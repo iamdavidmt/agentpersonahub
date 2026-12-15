@@ -52,67 +52,24 @@ when opened from another machine via this host's LAN IP/hostname on
 
 ### Advanced: the multi-container stack (compose file)
 
-Prefer separate containers (or Docker Compose)? Save this as
-`docker-compose.yml` anywhere and run `docker compose up -d` — the same
-URLs as above, with Caddy as the single published entry point:
+Prefer separate containers? The split `api`/`web`/`caddy` images are no
+longer published — the multi-container stack is built from source with
+the repo's `docker-compose.yml` instead (see
+[Run from source](#run-from-source-local) below): `docker compose up
+--build` (or `pnpm start`) runs DynamoDB Local + API + web behind the
+Caddy proxy, giving the same `:8080` URLs as above with Caddy as the
+single published entry point. Data persists in the `dynamodb-data`
+volume (`docker compose down -v` wipes it; the app starts empty the
+first time, apart from the bootstrap skill).
 
-```yaml
-services:
-  dynamodb:
-    image: amazon/dynamodb-local:1.18.0
-    user: "0:0"
-    command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data"
-    volumes: ["dynamodb-data:/home/dynamodblocal/data"]
-    healthcheck:
-      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8000/"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-
-  api:
-    image: ghcr.io/iamdavidmt/agentpersonahub/api:latest
-    environment:
-      STORAGE: dynamo
-      DYNAMODB_ENDPOINT: http://dynamodb:8000
-      PORT: "3001"
-    depends_on:
-      dynamodb:
-        condition: service_healthy
-
-  web:
-    image: ghcr.io/iamdavidmt/agentpersonahub/web:latest
-    depends_on: [api]
-
-  # Single published entry point: Caddy serves the web UI and proxies the
-  # API (see docker/caddy/Caddyfile). web (:5173) and api (:3001) stay internal-only.
-  caddy:
-    image: ghcr.io/iamdavidmt/agentpersonahub/caddy:latest
-    ports: ["8080:8080"]
-    depends_on: [web, api]
-
-volumes:
-  dynamodb-data:
-```
-
-Then open <http://localhost:8080> (web UI — API and MCP are served from
-the same origin by the Caddy proxy), check
-<http://localhost:8080/health> (API; also at `/api/health`), and point
-your agent at the MCP endpoint <http://localhost:8080/mcp> — or give it
-<http://localhost:8080/llms.txt> for full connection instructions. Data
-persists in the `dynamodb-data` volume (`docker compose down -v` wipes
-it; the app starts empty the first time, apart from the bootstrap skill).
-The prebuilt web image calls the API same-origin (built with
-`VITE_API_URL=/api`, proxied by Caddy to the api service), so the UI also
-works when opened from another machine via this host's LAN IP/hostname
-on `:8080` — no rebuild with a host-specific API URL is needed.
-
-**Lightest option (agents/MCP only, no web UI):** a single API
-container with the in-memory registry — nothing else to run, data
-resets on restart:
+**Lightest option (agents/MCP only, no web UI):** build just the API
+image from source and run it with the in-memory registry — nothing else
+to run, data resets on restart:
 
 ```sh
+docker build -f docker/api/Dockerfile -t agentpersonahub-api:local .
 docker run -d --name agent-persona-hub-api -p 3001:3001 -e STORAGE=memory \
-  ghcr.io/iamdavidmt/agentpersonahub/api:latest
+  agentpersonahub-api:local
 # MCP: http://localhost:3001/mcp   Instructions: http://localhost:3001/llms.txt
 ```
 
@@ -143,18 +100,16 @@ Reuse whatever container name, ports, and volume your instance was
 originally started with. To pin a specific release instead of `:latest`,
 substitute its version tag (e.g. `:0.1.0`) for `:latest` in both places.
 
-**Compose stack with pulled images** (the compose file under “Advanced”
-above): update and recreate the services:
+**Compose stack (built from source** — the split api/web/caddy images are
+no longer published): pull the latest code and rebuild/recreate:
 
 ```sh
-docker compose pull
-docker compose up -d
+git pull
+docker compose up -d --build
 ```
 
-**Built from source / host dev:** pull the latest code and rebuild or
-restart as usual — `git pull && docker compose up -d --build` for the
-compose stack, or `git pull && pnpm install && pnpm dev` on the host (see
-“Run from source” below).
+**Host dev:** `git pull && pnpm install && pnpm dev` (see “Run from
+source” below).
 
 ## Run from source (local)
 
@@ -488,10 +443,13 @@ DYNAMODB_INTEGRATION=1 DYNAMODB_ENDPOINT=http://localhost:8000 \
   automatically in AWS; you'd provision a table with the schema in
   `packages/api/src/db/keys.ts` yourself. GitHub Actions CI and Docker
   image publishing live in `.github/workflows/`. Pushing a `v*` tag
-  (e.g. `v0.1.0`) publishes version-tagged images (`:<version>`,
-  `:<major>.<minor>`) — for the split api/web/caddy images and for the
-  single-container image at the bare repo name — and cuts a GitHub release
-  with auto-generated notes; suffix tags like `v0.1.0-rc.1` become prereleases. There is deliberately
+  (e.g. `v0.1.0`) publishes version-tagged images (the exact release tag
+  `v0.1.0`, `:<version>`, `:<major>.<minor>`) for the single-container
+  image at the bare repo name — every push to `main` or a `v*` tag also
+  updates `:latest`; the split api/web/caddy images are no longer
+  published, though their Dockerfiles remain for local from-source
+  compose builds — and cuts a GitHub release with auto-generated notes;
+  suffix tags like `v0.1.0-rc.1` become prereleases. There is deliberately
   no login system — identity is a self-declared username recorded in
   the audit log (see [SECURITY.md](SECURITY.md)).
 - **Local mode trade-off:** with Docker, data persists in DynamoDB Local's
