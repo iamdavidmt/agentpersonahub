@@ -213,7 +213,7 @@ onMounted(load)
       ref="importDialog"
       id="import-persona-panel"
       aria-label="Import a persona"
-      class="m-auto max-h-[calc(100dvh-2rem)] w-[min(42rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-border bg-background p-5 shadow-xl backdrop:bg-black/50"
+      class="m-auto max-h-[calc(100dvh-2rem)] w-[min(42rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-border bg-background text-foreground p-5 shadow-xl backdrop:bg-black/50"
       @cancel="showImport = false"
       @click.self="showImport = false"
     >

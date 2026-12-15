@@ -44,6 +44,22 @@ describe('AppFooter version display (#37)', () => {
     expect(wrapper.find('[data-testid="update-instructions-link"]').exists()).toBe(true)
   })
 
+  it('update dialog pairs bg-background with text-foreground so its text is not UA black (#45)', async () => {
+    vi.stubGlobal('fetch', mockVersionFetch('single'))
+    const wrapper = await mountFooter()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="update-instructions-link"]').trigger('click')
+    await flushPromises()
+
+    // A native <dialog> otherwise inherits the UA CanvasText colour (black,
+    // even in dark mode), making the heading/commands black on dark navy.
+    const dialog = wrapper.find('dialog')
+    expect(dialog.exists()).toBe(true)
+    expect(dialog.classes()).toContain('bg-background')
+    expect(dialog.classes()).toContain('text-foreground')
+  })
+
   it('update dialog shows single-container pull + recreate commands (not docker restart)', async () => {
     vi.stubGlobal('fetch', mockVersionFetch('single'))
     const wrapper = await mountFooter()

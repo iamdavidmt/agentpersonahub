@@ -285,6 +285,11 @@ describe('create flows live on their own pages (not modals)', () => {
     stubFetch(AGENTS, calls)
     const wrapper = await mountPage('/my-personas', MyPersonasPage)
     await wrapper.find('[data-testid="toggle-import"]').trigger('click')
-    expect(wrapper.find('dialog#import-persona-panel').exists()).toBe(true)
+    const dialog = wrapper.find('dialog#import-persona-panel')
+    expect(dialog.exists()).toBe(true)
+    // Same native-dialog colour pairing as the update dialog (#45): without
+    // text-foreground the dialog text inherits UA CanvasText (black).
+    expect(dialog.classes()).toContain('bg-background')
+    expect(dialog.classes()).toContain('text-foreground')
   })
 })
