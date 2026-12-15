@@ -225,50 +225,20 @@ describe('Workspaces — cloning', () => {
   })
 })
 
-describe('Workspaces — knowledge and context', () => {
+describe('Workspaces — context', () => {
   let registry: InMemoryRegistry
   beforeEach(() => {
     registry = new InMemoryRegistry()
   })
 
-  it('stores knowledge per workspace and only serves it in that workspace context', async () => {
-    const acme = await registry.createWorkspace('alice', {
-      name: 'Acme', instructions: 'Use British English.',
-    })
-    const smith = await registry.createWorkspace('alice', { name: 'Smith' })
-    const doc = await registry.createKnowledgeDocument(
-      'alice', acme.id, { title: 'Brand guidelines', content: '# Brand\nVoice: friendly.' },
-    )
-    expect(doc.workspaceId).toBe(acme.id)
-    expect(doc.title).toBe('Brand guidelines')
-
-    expect((await registry.listKnowledgeDocuments(acme.id, { workspaceId: acme.id })).map((d) => d.id))
-      .toEqual([doc.id])
-    expect(await registry.listKnowledgeDocuments(acme.id, { workspaceId: smith.id })).toEqual([])
-    expect(await registry.listKnowledgeDocuments(acme.id)).toEqual([])
-    expect(await registry.getKnowledgeDocumentById(doc.id)).toBeUndefined()
-    expect((await registry.getKnowledgeDocumentById(doc.id, { workspaceId: acme.id }))?.title)
-      .toBe('Brand guidelines')
-    expect(await registry.getKnowledgeDocumentById(doc.id, { workspaceId: smith.id })).toBeUndefined()
-
-    const updated = await registry.updateKnowledgeDocument(
-      doc.id, 'alice', { content: '# Brand\nVoice: expert.' }, { workspaceId: acme.id },
-    )
-    expect(updated?.content).toContain('expert')
-    expect(await registry.deleteKnowledgeDocument(doc.id, 'alice', { workspaceId: smith.id })).toBe(false)
-    expect(await registry.deleteKnowledgeDocument(doc.id, 'alice', { workspaceId: acme.id })).toBe(true)
-  })
-
-  it('delivers workspace context only to its own workspace', async () => {
+  it('delivers workspace instructions only to its own workspace', async () => {
     const acme = await registry.createWorkspace('alice', {
       name: 'Acme', instructions: 'Always use the Acme brand voice.',
     })
-    await registry.createKnowledgeDocument('alice', acme.id, { title: 'Pricing', content: '£10' })
 
     const ctx = await registry.getWorkspaceContext(acme.id, { workspaceId: acme.id })
     expect(ctx?.workspace.id).toBe(acme.id)
     expect(ctx?.instructions).toBe('Always use the Acme brand voice.')
-    expect(ctx?.knowledgeDocuments.map((d) => d.title)).toEqual(['Pricing'])
 
     expect(await registry.getWorkspaceContext(acme.id)).toBeUndefined()
     await expect(registry.getWorkspaceContext(acme.id, { workspaceId: 'other' }))
@@ -305,10 +275,8 @@ describe('Workspaces — safe deletion', () => {
     const keep = await registry.createAgent('alice', { name: 'Global', description: 'x' })
     const ws = await registry.createWorkspace('alice', { name: 'Empty' })
     const doomedSkill = await registry.createSkill('alice', { name: 'Doomed', description: 'x' }, { workspaceId: ws.id })
-    await registry.createKnowledgeDocument('alice', ws.id, { title: 'Doc', content: 'x' })
     const result = await registry.deleteWorkspace(ws.id, 'alice', { confirm: true, cascade: true })
     expect(result!.skills).toBe(1)
-    expect(result!.knowledgeDocuments).toBe(1)
     await expect(registry.getSkillById(doomedSkill.id, { workspaceId: ws.id }))
       .rejects.toMatchObject({ code: 'WORKSPACE_NOT_FOUND' })
     expect((await registry.getAgentById(keep.id))?.name).toBe('Global')

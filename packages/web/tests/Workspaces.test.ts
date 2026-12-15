@@ -35,6 +35,7 @@ const WORKSPACES = [
     id: 'ws-acme', name: 'Acme Marketing', description: 'Marketing for Acme',
     instructions: 'Use British English.', username: 'alice',
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    agentCount: 1, skillCount: 0,
   },
 ]
 
@@ -83,7 +84,7 @@ describe('WorkspacesPage', () => {
 })
 
 describe('WorkspaceDetailPage', () => {
-  it('shows the overview with instructions, assets, knowledge and counts', async () => {
+  it('shows the overview with instructions, personas, skills and counts', async () => {
     stubFetch((url) => {
       if (url.includes('/overview')) {
         return {
@@ -94,8 +95,7 @@ describe('WorkspaceDetailPage', () => {
             createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
           }],
           skills: [],
-          knowledgeDocuments: [{ id: 'k1', workspaceId: 'ws-acme', title: 'Brand guidelines', content: '# Brand' }],
-          counts: { agents: 1, skills: 0, knowledgeDocuments: 1 },
+          counts: { agents: 1, skills: 0 },
         }
       }
       if (url.includes('/workspaces')) return WORKSPACES[0]
@@ -105,7 +105,8 @@ describe('WorkspaceDetailPage', () => {
     expect(wrapper.text()).toContain('Acme Marketing')
     expect(wrapper.text()).toContain('Use British English.')
     expect(wrapper.text()).toContain('Acme Writer')
-    expect(wrapper.text()).toContain('Brand guidelines')
+    expect(wrapper.text()).toContain('1 persona')
+    expect(wrapper.text()).toContain('0 skills')
     // Visiting a workspace establishes it as the active context.
     expect(currentWorkspaceId()).toBe('ws-acme')
   })

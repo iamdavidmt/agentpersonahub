@@ -7,7 +7,6 @@ import type { Workspace } from '@agenthub/shared'
 interface WorkspaceWithCounts extends Workspace {
   agentCount?: number
   skillCount?: number
-  knowledgeCount?: number
 }
 
 const workspaces = ref<WorkspaceWithCounts[]>([])
@@ -123,7 +122,6 @@ onMounted(load)
             <p class="mt-1.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
               <span>{{ ws.agentCount ?? 0 }} persona{{ ws.agentCount === 1 ? '' : 's' }}</span>
               <span>{{ ws.skillCount ?? 0 }} skill{{ ws.skillCount === 1 ? '' : 's' }}</span>
-              <span>{{ ws.knowledgeCount ?? 0 }} knowledge document{{ ws.knowledgeCount === 1 ? '' : 's' }}</span>
             </p>
           </div>
           <div class="flex shrink-0 flex-wrap items-center gap-2">
@@ -147,10 +145,10 @@ onMounted(load)
             <template v-else>
               <span class="text-sm">
                 Delete <span class="font-medium">{{ ws.name }}</span>?
-                Its personas, skills and knowledge belong to it alone.
+                Its personas and skills belong to it alone.
                 <label class="mt-1 flex items-center gap-1.5 text-xs">
                   <input v-model="cascadeDelete" type="checkbox" data-testid="cascade-delete" />
-                  Also delete its assets and knowledge (they are never moved to global)
+                  Also delete its assets (they are never moved to global)
                 </label>
               </span>
               <button type="button" data-action="confirm-delete" class="rounded-md border border-destructive/50 px-2.5 py-1 text-sm font-medium text-destructive hover:bg-muted" @click="remove(ws)">

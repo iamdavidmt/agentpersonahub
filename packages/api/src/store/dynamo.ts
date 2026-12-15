@@ -18,7 +18,6 @@ import type {
   Skill,
   SkillRevision,
   Workspace,
-  WorkspaceKnowledgeDocument,
 } from '@agenthub/shared'
 import { createDocumentDynamoClient, createRawDynamoClient, TABLE_NAME } from '../db/client.js'
 import { keys } from '../db/keys.js'
@@ -398,7 +397,7 @@ class DynamoPersistence implements RegistryPersistence {
     })
   }
 
-  // ─── Workspaces + knowledge ───────────────────────────────────────────────
+  // ─── Workspaces ────────────────────────────────────────────────────────────
 
   private workspaceItem(workspace: Workspace): Item {
     return compact({
@@ -408,17 +407,6 @@ class DynamoPersistence implements RegistryPersistence {
       ...stripKeys(workspace as unknown as Item),
       gsi1pk: keys.workspace.gsi1pk(workspace.id),
       gsi1sk: keys.workspace.gsi1sk(),
-    })
-  }
-
-  private knowledgeItem(doc: WorkspaceKnowledgeDocument): Item {
-    return compact({
-      pk: keys.workspaceKnowledge.pk(doc.workspaceId),
-      sk: keys.workspaceKnowledge.sk(doc.id),
-      entityType: 'WORKSPACE_KNOWLEDGE',
-      ...stripKeys(doc as unknown as Item),
-      gsi1pk: keys.workspaceKnowledge.gsi1pk(doc.id),
-      gsi1sk: keys.workspaceKnowledge.gsi1sk(),
     })
   }
 
@@ -438,30 +426,7 @@ class DynamoPersistence implements RegistryPersistence {
   }
 
   async deleteWorkspaceCascade(id: string): Promise<void> {
-    const docs = await this.queryPk(keys.workspaceKnowledge.pk(id), 'KNOWLEDGE#')
-    for (const doc of docs) {
-      await this.deleteItem(doc['pk'] as string, doc['sk'] as string)
-    }
     await this.deleteItem(keys.workspace.pk(id), keys.workspace.sk())
-  }
-
-  async listKnowledgeDocuments(workspaceId: string): Promise<WorkspaceKnowledgeDocument[]> {
-    const items = await this.queryPk(keys.workspaceKnowledge.pk(workspaceId), 'KNOWLEDGE#')
-    return items.map((i) => stripKeys(i) as unknown as WorkspaceKnowledgeDocument)
-  }
-
-  async getKnowledgeDocumentById(id: string): Promise<WorkspaceKnowledgeDocument | undefined> {
-    const items = await this.queryGsi1(keys.workspaceKnowledge.gsi1pk(id), keys.workspaceKnowledge.gsi1sk())
-    const item = items[0]
-    return item ? (stripKeys(item) as unknown as WorkspaceKnowledgeDocument) : undefined
-  }
-
-  async putKnowledgeDocument(doc: WorkspaceKnowledgeDocument): Promise<void> {
-    await this.putItem(this.knowledgeItem(doc))
-  }
-
-  async deleteKnowledgeDocument(id: string, workspaceId: string): Promise<void> {
-    await this.deleteItem(keys.workspaceKnowledge.pk(workspaceId), keys.workspaceKnowledge.sk(id))
   }
 
 }

@@ -17,7 +17,6 @@ import {
   type Skill,
   type SkillRevision,
   type Workspace,
-  type WorkspaceKnowledgeDocument,
 } from '@agenthub/shared'
 import {
   applyAgentPatch,
@@ -38,8 +37,8 @@ export { assetScopeOf }
  * mutating registry call. It is stamped on created items as their creator
  * and recorded in the audit log for every mutation — attribution only, it
  * grants no permissions. Ownership is by scope instead: global assets are
- * readable by any caller; workspace assets and knowledge are only served
- * inside their workspace's validated context (see WorkspaceContext).
+ * readable by any caller; workspace assets are only served inside their
+ * workspace's validated context (see WorkspaceContext).
  */
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
@@ -355,16 +354,6 @@ export interface UpdateWorkspaceInput {
   icon?: string | undefined
 }
 
-export interface CreateKnowledgeInput {
-  title: string
-  content: string
-}
-
-export interface UpdateKnowledgeInput {
-  title?: string | undefined
-  content?: string | undefined
-}
-
 export interface CloneDestination {
   workspaceId?: string | undefined
   name?: string | undefined
@@ -378,15 +367,13 @@ export interface DeleteWorkspaceOptions {
 export interface WorkspaceContextResult {
   workspace: Workspace
   instructions: string
-  knowledgeDocuments: WorkspaceKnowledgeDocument[]
 }
 
 export interface WorkspaceOverview {
   workspace: Workspace
   agents: Agent[]
   skills: Skill[]
-  knowledgeDocuments: WorkspaceKnowledgeDocument[]
-  counts: { agents: number; skills: number; knowledgeDocuments: number }
+  counts: { agents: number; skills: number }
 }
 
 export interface CreateAgentInput {
@@ -462,17 +449,11 @@ export interface Registry {
   getWorkspaceById(id: string): Promise<Workspace | undefined>
   listWorkspaces(): Promise<Workspace[]>
   updateWorkspace(id: string, username: string, patch: UpdateWorkspaceInput): Promise<Workspace | null>
-  /** Safe deletion: needs `confirm`, and `cascade` while assets/knowledge remain. Null when not found. */
-  deleteWorkspace(id: string, username: string, opts?: DeleteWorkspaceOptions): Promise<{ deleted: true; agents: number; skills: number; knowledgeDocuments: number } | null>
+  /** Safe deletion: needs `confirm`, and `cascade` while assets remain. Null when not found. */
+  deleteWorkspace(id: string, username: string, opts?: DeleteWorkspaceOptions): Promise<{ deleted: true; agents: number; skills: number } | null>
   getWorkspaceOverview(id: string): Promise<WorkspaceOverview | undefined>
-  /** Instructions + knowledge for an agent operating in this workspace; undefined outside it. */
+  /** Instructions for an agent operating in this workspace; undefined outside it. */
   getWorkspaceContext(id: string, ctx?: WorkspaceContext): Promise<WorkspaceContextResult | undefined>
-
-  createKnowledgeDocument(username: string, workspaceId: string, input: CreateKnowledgeInput, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument>
-  listKnowledgeDocuments(workspaceId: string, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument[]>
-  getKnowledgeDocumentById(id: string, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument | undefined>
-  updateKnowledgeDocument(id: string, username: string, patch: UpdateKnowledgeInput, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument | null>
-  deleteKnowledgeDocument(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean>
 
   listAuditEntries(filter?: AuditListFilter): Promise<AuditLogEntry[]>
 }
@@ -502,13 +483,8 @@ export interface RegistryPersistence {
   listWorkspaces(): Promise<Workspace[]>
   getWorkspaceById(id: string): Promise<Workspace | undefined>
   putWorkspace(workspace: Workspace): Promise<void>
-  /** Deletes the workspace record and all of its knowledge documents. */
+  /** Deletes the workspace record. */
   deleteWorkspaceCascade(id: string): Promise<void>
-
-  listKnowledgeDocuments(workspaceId: string): Promise<WorkspaceKnowledgeDocument[]>
-  getKnowledgeDocumentById(id: string): Promise<WorkspaceKnowledgeDocument | undefined>
-  putKnowledgeDocument(doc: WorkspaceKnowledgeDocument): Promise<void>
-  deleteKnowledgeDocument(id: string, workspaceId: string): Promise<void>
 }
 
 function uniqueSlugFrom(
@@ -982,7 +958,7 @@ export class RegistryService implements Registry {
     return clone(updated)
   }
 
-  async deleteWorkspace(id: string, username: string, opts: DeleteWorkspaceOptions = {}): Promise<{ deleted: true; agents: number; skills: number; knowledgeDocuments: number } | null> {
+  async deleteWorkspace(id: string, username: string, opts: DeleteWorkspaceOptions = {}): Promise<{ deleted: true; agents: number; skills: number } | null> {
     const ws = await this.db.getWorkspaceById(id)
     if (!ws) return null
     if (!opts.confirm) {
@@ -990,16 +966,14 @@ export class RegistryService implements Registry {
     }
     const workspaceAgents = await this.db.listAgents({ workspaceId: id })
     const workspaceSkills = await this.db.listSkills({ workspaceId: id })
-    const knowledgeDocuments = await this.db.listKnowledgeDocuments(id)
     const counts = {
       agents: workspaceAgents.length,
       skills: workspaceSkills.length,
-      knowledgeDocuments: knowledgeDocuments.length,
     }
-    if ((counts.agents > 0 || counts.skills > 0 || counts.knowledgeDocuments > 0) && !opts.cascade) {
+    if ((counts.agents > 0 || counts.skills > 0) && !opts.cascade) {
       throw new RegistryError(
         'WORKSPACE_NOT_EMPTY',
-        `Workspace still holds ${counts.agents} persona(s), ${counts.skills} skill(s) and ${counts.knowledgeDocuments} knowledge document(s). Delete them with cascade: true, or move them first. Assets are never promoted to global.`,
+        `Workspace still holds ${counts.agents} persona(s) and ${counts.skills} skill(s). Delete them with cascade: true, or move them first. Assets are never promoted to global.`,
       )
     }
     for (const agent of workspaceAgents) {
@@ -1009,9 +983,6 @@ export class RegistryService implements Registry {
     for (const skill of workspaceSkills) {
       await this.db.deleteSkillCascade(skill.id, skill.username)
       await this.recordAudit(username, 'skill.delete', 'skill', skill.id, skill.slug, skill.username)
-    }
-    for (const doc of knowledgeDocuments) {
-      await this.recordAudit(username, 'knowledge.delete', 'knowledge', doc.id, slugify(doc.title), doc.username)
     }
     await this.db.deleteWorkspaceCascade(id)
     await this.recordAudit(username, 'workspace.delete', 'workspace', id, undefined, ws.username)
@@ -1023,13 +994,11 @@ export class RegistryService implements Registry {
     if (!ws) return undefined
     const agents = (await this.db.listAgents({ workspaceId: id })).map((a) => withUnifiedSkills(clone(a)))
     const skills = (await this.db.listSkills({ workspaceId: id })).map((s) => withScope(s))
-    const knowledgeDocuments = clone(await this.db.listKnowledgeDocuments(id))
     return {
       workspace: clone(ws),
       agents,
       skills,
-      knowledgeDocuments,
-      counts: { agents: agents.length, skills: skills.length, knowledgeDocuments: knowledgeDocuments.length },
+      counts: { agents: agents.length, skills: skills.length },
     }
   }
 
@@ -1038,70 +1007,9 @@ export class RegistryService implements Registry {
     if (context.workspaceId !== id) return undefined
     const ws = await this.db.getWorkspaceById(id)
     if (!ws) return undefined
-    const knowledgeDocuments = clone(await this.db.listKnowledgeDocuments(id))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    return { workspace: clone(ws), instructions: ws.instructions ?? '', knowledgeDocuments }
+    return { workspace: clone(ws), instructions: ws.instructions ?? '' }
   }
 
-  // Workspace knowledge ───────────────────────────────────────────────────────
-
-  async createKnowledgeDocument(username: string, workspaceId: string, input: CreateKnowledgeInput, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument> {
-    const context = await this.resolveContext(ctx)
-    if (context.workspaceId && context.workspaceId !== workspaceId) {
-      throw new RegistryError('WORKSPACE_NOT_FOUND', 'Workspace not found.')
-    }
-    await this.requireWorkspace(workspaceId)
-    const title = input.title?.trim() ?? ''
-    if (!title) throw new RegistryError('INVALID_WORKSPACE', 'Knowledge document title is required.')
-    const ts = now()
-    const doc: WorkspaceKnowledgeDocument = {
-      id: randomUUID(),
-      workspaceId,
-      title,
-      content: input.content ?? '',
-      username,
-      createdAt: ts,
-      updatedAt: ts,
-    }
-    await this.db.putKnowledgeDocument(doc)
-    await this.recordAudit(username, 'knowledge.create', 'knowledge', doc.id, slugify(doc.title), doc.username)
-    return clone(doc)
-  }
-
-  async listKnowledgeDocuments(workspaceId: string, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument[]> {
-    if (ctx?.workspaceId !== workspaceId) return []
-    const docs = await this.db.listKnowledgeDocuments(workspaceId)
-    return clone(docs).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  }
-
-  async getKnowledgeDocumentById(id: string, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument | undefined> {
-    const doc = await this.db.getKnowledgeDocumentById(id)
-    if (!doc || ctx?.workspaceId !== doc.workspaceId) return undefined
-    return clone(doc)
-  }
-
-  async updateKnowledgeDocument(id: string, username: string, patch: UpdateKnowledgeInput, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument | null> {
-    const doc = await this.db.getKnowledgeDocumentById(id)
-    if (!doc || ctx?.workspaceId !== doc.workspaceId) return null
-    const updated: WorkspaceKnowledgeDocument = {
-      ...doc,
-      ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
-      ...(patch.content !== undefined ? { content: patch.content } : {}),
-      updatedAt: now(),
-    }
-    if (!updated.title) throw new RegistryError('INVALID_WORKSPACE', 'Knowledge document title is required.')
-    await this.db.putKnowledgeDocument(updated)
-    await this.recordAudit(username, 'knowledge.update', 'knowledge', updated.id, slugify(updated.title), updated.username)
-    return clone(updated)
-  }
-
-  async deleteKnowledgeDocument(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean> {
-    const doc = await this.db.getKnowledgeDocumentById(id)
-    if (!doc || ctx?.workspaceId !== doc.workspaceId) return false
-    await this.db.deleteKnowledgeDocument(id, doc.workspaceId)
-    await this.recordAudit(username, 'knowledge.delete', 'knowledge', doc.id, slugify(doc.title), doc.username)
-    return true
-  }
 
   // Audit log ───────────────────────────────────────────────────────────────
 
@@ -1128,7 +1036,6 @@ class MemoryPersistence implements RegistryPersistence {
   private skillRevisions = new Map<string, SkillRevision[]>()
   private auditEntries: AuditLogEntry[] = []
   private workspaces = new Map<string, Workspace>()
-  private knowledge = new Map<string, WorkspaceKnowledgeDocument>()
 
   async listAgents(filter: AgentListFilter): Promise<Agent[]> {
     return filterAgents([...this.agents.values()], filter)
@@ -1220,28 +1127,6 @@ class MemoryPersistence implements RegistryPersistence {
 
   async deleteWorkspaceCascade(id: string): Promise<void> {
     this.workspaces.delete(id)
-    for (const [docId, doc] of [...this.knowledge.entries()]) {
-      if (doc.workspaceId === id) this.knowledge.delete(docId)
-    }
-  }
-
-  async listKnowledgeDocuments(workspaceId: string): Promise<WorkspaceKnowledgeDocument[]> {
-    return [...this.knowledge.values()]
-      .filter((d) => d.workspaceId === workspaceId)
-      .map((d) => clone(d))
-  }
-
-  async getKnowledgeDocumentById(id: string): Promise<WorkspaceKnowledgeDocument | undefined> {
-    const doc = this.knowledge.get(id)
-    return doc ? clone(doc) : undefined
-  }
-
-  async putKnowledgeDocument(doc: WorkspaceKnowledgeDocument): Promise<void> {
-    this.knowledge.set(doc.id, clone(doc))
-  }
-
-  async deleteKnowledgeDocument(id: string): Promise<void> {
-    this.knowledge.delete(id)
   }
 }
 

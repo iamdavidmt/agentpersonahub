@@ -171,29 +171,19 @@ describe('Workspaces — REST API', () => {
     expect(badClone.res.status).toBe(404)
   })
 
-  it('serves workspace context and knowledge only in that workspace', async () => {
+  it('serves workspace instructions only in that workspace', async () => {
     const acme = await makeWorkspace('Acme')
     const smith = await makeWorkspace('Smith')
     const acmeH = { 'X-Workspace-Id': acme.id }
 
-    const doc = await req(`/workspaces/${acme.id}/knowledge`, {
-      method: 'POST', headers: acmeH,
-      body: JSON.stringify({ title: 'Brand guidelines', content: '# Brand\nFriendly voice.' }),
-    })
-    expect(doc.res.status).toBe(201)
-    expect(doc.body.workspaceId).toBe(acme.id)
-
     const ctxGood = await req(`/workspaces/${acme.id}/context`, { headers: acmeH })
     expect(ctxGood.res.status).toBe(200)
     expect(ctxGood.body.instructions).toBe('Acme rules')
-    expect(ctxGood.body.knowledgeDocuments.map((d: { title: string }) => d.title)).toEqual(['Brand guidelines'])
 
     const ctxGlobal = await req(`/workspaces/${acme.id}/context`)
     expect(ctxGlobal.res.status).toBe(404)
     const ctxOther = await req(`/workspaces/${acme.id}/context`, { headers: { 'X-Workspace-Id': smith.id } })
     expect(ctxOther.res.status).toBe(404)
-    const listOther = await req(`/workspaces/${acme.id}/knowledge`, { headers: { 'X-Workspace-Id': smith.id } })
-    expect(listOther.res.status).toBe(404)
   })
 
   it('deletes a workspace only with confirmation and cascade while non-empty', async () => {
