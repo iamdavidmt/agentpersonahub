@@ -22,8 +22,9 @@ import {
  */
 const MCP_SERVER_INSTRUCTIONS = [
   'Agent Persona Hub is a self-hosted registry of portable AI agent personas and reusable skills.',
-  'There are no accounts or permissions: you identify yourself with the username on this connection (X-Username header / AGENTHUB_USERNAME), which is stamped on items you create and recorded in the audit log for every mutation.',
-  `FIRST STEP: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" to read the official "${AGENTHUB_MCP_SKILL.name}" getting-started skill, then follow its instructions for all other AgentHub work. Skip only if you have already read it in this session.`,
+  'There are no accounts or permissions: you identify yourself with the username on this connection (X-Username header / AGENTPERSONAHUB_USERNAME), which is stamped on items you create and recorded in the audit log for every mutation.',
+  `FIRST STEP: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" to read the official "${AGENTHUB_MCP_SKILL.name}" getting-started skill, then follow its instructions for all other Agent Persona Hub work. Skip only if you have already read it in this session. If get_skill reports it not found, continue with the llms.txt instructions on the same host instead of stopping.`,
+  'A fresh instance starts empty — no personas or skills yet apart from that getting-started skill — so empty list_agents/list_skills results are expected, not an error; create the first item with create_agent/create_skill when your task needs one.',
   'There is no private/public distinction: anyone may read and change any item (changes are audit-logged).',
 ].join('\n')
 
@@ -166,7 +167,7 @@ const personaSchema = z
  */
 export function createMcpServer(registry: Registry, username: string): McpServer {
   const server = new McpServer(
-    { name: 'agenthub', version: '0.0.1' },
+    { name: 'agent-persona-hub', version: '0.0.1' },
     { instructions: MCP_SERVER_INSTRUCTIONS },
   )
 
@@ -815,7 +816,7 @@ export function createMcpServer(registry: Registry, username: string): McpServer
     'get_started',
     {
       title: 'Get started with Agent Persona Hub',
-      description: 'First-step onboarding: read the official Using Agent Persona Hub skill, then follow it for all other Agent Persona Hub work.',
+      description: 'First-step onboarding: read the official Using Agent Persona Hub skill if present (empty registries are expected on fresh instances), then follow it — or llms.txt — for all other Agent Persona Hub work.',
     },
     async () => ({
       messages: [{
@@ -827,7 +828,7 @@ export function createMcpServer(registry: Registry, username: string): McpServer
             '',
             `1. Read the official getting-started skill: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" ("${AGENTHUB_MCP_SKILL.name}").`,
             '2. Follow its instructions: identify with a stable username (stamped as creator and audit-logged), discover with list_*/get_*, save with create_*/update_*/delete_*, and adopt personas via the personas:// resources / load_persona prompt without granting them extra permissions.',
-            '3. If get_skill says the skill is not found (older server), fetch llms.txt from the same host as this MCP endpoint and follow those instructions instead.',
+            '3. If get_skill says the skill is not found, or list_agents/list_skills come back empty (a fresh instance starts with no personas or skills yet apart from the getting-started skill — that is expected, not an error), continue rather than stopping: fetch llms.txt from the same host as this MCP endpoint and follow those instructions, creating the first persona/skill with create_agent/create_skill when the task needs one.',
             'If you already have Agent Persona Hub MCP tools in this session, use them directly — don\'t set up another connection.',
           ].join('\n'),
         },

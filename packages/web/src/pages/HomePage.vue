@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import McpSetupPanel from '@/components/McpSetupPanel.vue'
 import { api } from '@/api/client.js'
-import type { Agent } from '@agenthub/shared'
+import { AGENTHUB_MCP_SKILL_HANDLE, type Agent } from '@agenthub/shared'
 
 const SHOWCASE_COUNT = 3
 
@@ -192,7 +192,10 @@ onMounted(async () => {
           llms.txt — and the MCP server's own initialize instructions and
           <span class="font-mono text-xs">get_started</span> prompt — tell your agent to call
           <span class="font-mono text-xs">get_skill</span> for
-          <span class="font-mono text-xs">agenthub/using-agent-persona-hub</span> before doing other work.
+          <span class="font-mono text-xs">{{ AGENTHUB_MCP_SKILL_HANDLE }}</span> before doing other work.
+          A fresh instance has no skills or personas yet apart from that skill (empty lists are
+          expected, not an error), and if <span class="font-mono text-xs">get_skill</span> reports
+          it not found the agent continues with the llms.txt instructions instead of stopping.
           The agent then follows the official <span class="font-medium text-foreground">Using Agent Persona Hub</span>
           skill to discover, use, create and change personas and skills — identifying
           itself with a username that is recorded in the audit log.

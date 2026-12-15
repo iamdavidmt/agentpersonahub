@@ -45,7 +45,9 @@ import { AGENTHUB_MCP_SKILL_HANDLE } from '@agenthub/shared'
             <span class="font-mono text-xs">{{ AGENTHUB_MCP_SKILL_HANDLE }}</span> — the official
             <span class="font-medium text-foreground">Using Agent Persona Hub</span> skill. It teaches the
             agent identity, discovery, saving and persona handling, so it can use the rest of
-            Agent Persona Hub correctly.
+            Agent Persona Hub correctly. If the skill is not found, or the lists are empty — a
+            fresh instance starts with no personas or skills yet apart from that skill — the
+            instructions tell the agent to continue with llms.txt directly rather than stopping.
           </dd>
         </div>
         <div>

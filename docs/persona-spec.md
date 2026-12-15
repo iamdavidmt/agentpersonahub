@@ -11,7 +11,7 @@ and format decisions are in [`personas.md`](personas.md); the visual
 design system is in [`design.md`](design.md).
 
 Identity in this system is a self-declared `username` (`X-Username`
-header over REST/HTTP MCP, `AGENTHUB_USERNAME` over stdio MCP), stamped
+header over REST/HTTP MCP, `AGENTPERSONAHUB_USERNAME` (legacy `AGENTHUB_USERNAME` accepted) over stdio MCP), stamped
 on created items and recorded with every mutation in the audit log
 (`GET /audit`). There are no user accounts, no authentication, and no
 private/public visibility distinction: anyone who can reach the API can
@@ -215,7 +215,7 @@ Read-only distribution surface, alongside the management tools
 `import_agent_persona`). There is no visibility distinction and no
 authentication: every persona is readable by any caller (see
 `SECURITY.md`). The caller is identified by the self-declared username
-on the connection (`X-Username` header over HTTP, `AGENTHUB_USERNAME`
+on the connection (`X-Username` header over HTTP, `AGENTPERSONAHUB_USERNAME` (legacy `AGENTHUB_USERNAME` accepted)
 over stdio).
 
 **Resources**
@@ -237,8 +237,10 @@ persona, optional `revision`), `get_persona_file` (single bundle file;
 paths validated against traversal), `get_persona_bundle` (universal |
 opencode | openclaw | kilo).
 
-**Prompts** — `get_started` (read the official getting-started skill, then
-follow it) and `load_persona`: check for an existing connection instead of
+**Prompts** — `get_started` (read the official getting-started skill if
+present, then follow it — on a fresh instance with no personas or skills yet,
+empty lists are expected and the prompt falls back to llms.txt) and
+`load_persona`: check for an existing connection instead of
 reconnecting, retrieve manifest + persona + referenced files, apply identity
 and behaviour, preserve the host harness's system instructions and safety
 constraints, and never assume a persona grants permissions or tools. To

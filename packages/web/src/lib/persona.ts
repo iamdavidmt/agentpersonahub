@@ -57,7 +57,7 @@ export function buildRequiredSkillInstallInstructions(agent: Agent, ref: Require
     '',
     '1. Check first whether you already have access to the Agent Persona Hub MCP server (look for get_skill among your tools).',
     `   - If you do: call get_skill ${ref.username ? `with username "${ref.username}" and slug "${ref.slug}"` : `for slug "${ref.slug}" (search list_skills if unsure of the creator)`} — that returns the skill instructions to follow. Don't set up another connection.`,
-    `   - If you don't: read ${base}/llms.txt, connect to MCP at ${base}/mcp (with your X-Username header set), then call get_skill as above.`,
+    `   - If you don't: read ${base}/llms.txt, connect to MCP at ${base}/mcp (with your X-Username header set), then call get_skill as above. If get_skill reports the skill is not found, use step 2 instead of stopping.`,
     `2. Or read it manually from the skill page${ref.username ? `: ${webOrigin}/skills/${ref.username}/${ref.slug}` : ''} — its instructions are listed there (API: ${base}/skills/${ref.username ? `${ref.username}/` : ''}${ref.slug}).`,
     'Skills are installed separately from the persona; the persona itself grants no tools or permissions.',
   ]
@@ -226,7 +226,7 @@ export function buildMcpInstallInstructions(agent: Agent, harness: McpInstallHar
     `   - If you don't: set up the connection in step 2.`,
     `2. Connect ${label} to Agent Persona Hub MCP at ${mcpUrl}:`,
     ...connectLines,
-    `3. Read the official getting-started skill: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" (${AGENTHUB_MCP_SKILL.username}/${AGENTHUB_MCP_SKILL.slug}). Its instructions cover the rest of AgentHub — safe to repeat.`,
+    `3. Read the official getting-started skill: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" (${AGENTHUB_MCP_SKILL.username}/${AGENTHUB_MCP_SKILL.slug}). Its instructions cover the rest of Agent Persona Hub — safe to repeat. If get_skill reports it not found, or this is a fresh instance with no personas or skills yet (empty lists are expected), continue with ${base}/llms.txt instead of stopping.`,
     `4. Call get_agent with username "${agent.username ?? ''}" and slug "${agent.slug}". This returns the persona directly — records are shared, and any changes you make are audit-logged under your username.`,
     '5. Install this persona\'s skills with get_skill (read each one separately):',
     ...(agentSkills(agent).length
@@ -322,8 +322,8 @@ export function buildAgentInstructionsText(agent: Agent): string {
     '',
     'How:',
     '1. Check first whether you already have access to the Agent Persona Hub MCP server — look for tools such as get_agent, list_agents or get_agent_persona among your available tools.',
-    `   - If you do: skip the setup and go straight to step 2. Don't set up another connection. But if you have not read the "${AGENTHUB_MCP_SKILL.name}" skill yet, call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" first — it teaches the rest of AgentHub.`,
-    `   - If you don't: read ${base}/llms.txt, connect to the Agent Persona Hub MCP server at ${base}/mcp (setting your X-Username header), read "${AGENTHUB_MCP_SKILL.name}" with get_skill (username "${AGENTHUB_MCP_SKILL.username}", slug "${AGENTHUB_MCP_SKILL.slug}"), then continue.`,
+    `   - If you do: skip the setup and go straight to step 2. Don't set up another connection. But if you have not read the "${AGENTHUB_MCP_SKILL.name}" skill yet, call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" first — it teaches the rest of Agent Persona Hub. If get_skill reports it not found, continue with ${base}/llms.txt instead of stopping.`,
+    `   - If you don't: read ${base}/llms.txt, connect to the Agent Persona Hub MCP server at ${base}/mcp (setting your X-Username header), read "${AGENTHUB_MCP_SKILL.name}" with get_skill (username "${AGENTHUB_MCP_SKILL.username}", slug "${AGENTHUB_MCP_SKILL.slug}") — if it is not found because this fresh instance has no skills or personas yet, follow llms.txt directly — then continue.`,
     `2. Call get_agent with username "${agent.username ?? ''}" and slug "${agent.slug}". This returns the persona directly: records are shared, and changes are audit-logged under your username.`,
     `   If you can't connect at all, fetch the persona directly from ${base}/agents/${agent.id}/persona/export?format=markdown and adopt it as your persona.`,
     '3. Then carry out the task as this persona — its identity, audience, communication style and boundaries apply.',

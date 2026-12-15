@@ -1,6 +1,7 @@
 import { DynamoRegistry } from './dynamo.js'
 import {
   InMemoryRegistry,
+  ensureAgentHubMcpSkill,
   type Registry,
 } from './registry.js'
 
@@ -40,10 +41,15 @@ export function createDefaultRegistry(
 /**
  * Registry for local processes (`pnpm dev`, stdio MCP): for DynamoDB it
  * ensures the table exists (DynamoDB Local); for memory it returns an empty
- * in-memory registry. Local dev starts EMPTY — no agents or skills are
- * seeded (demo content lives in `createSeededRegistry`, a test fixture).
+ * in-memory registry. Local dev starts EMPTY of personas and demo skills
+ * (demo content lives in `createSeededRegistry`, a test fixture) — the one
+ * exception is the bootstrap getting-started skill, which
+ * `ensureAgentHubMcpSkill` installs (once) so the first-step handle in
+ * llms.txt / the MCP instructions resolves on a fresh instance instead of
+ * 404ing before an agent has read anything.
  * To wipe an existing local database: delete the `agenthub` table (or
- * `docker compose down -v`) and restart; it recreates empty.
+ * `docker compose down -v`) and restart; it recreates empty (plus the
+ * bootstrap skill).
  */
 export async function createRegistryForLocalDev(
   env: NodeJS.ProcessEnv = process.env,
@@ -51,8 +57,10 @@ export async function createRegistryForLocalDev(
   if (resolveStorageKind(env) === 'dynamo') {
     const registry = new DynamoRegistry()
     await registry.ensureTable()
+    await ensureAgentHubMcpSkill(registry)
     return registry
   }
-  void env
-  return new InMemoryRegistry()
+  const registry = new InMemoryRegistry()
+  await ensureAgentHubMcpSkill(registry)
+  return registry
 }

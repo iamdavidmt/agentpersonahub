@@ -152,10 +152,13 @@ Local mode specifics:
   the API exits with a hint; use `STORAGE=memory` for an empty in-memory
   registry (`store/registry.ts`) with no database at all. (Demo seed content
   exists only as a test fixture via `createSeededRegistry`; local dev starts
-  with no personas or skills.)
+  with no personas or demo skills — only the bootstrap getting-started skill
+  is installed at startup, so the handle in the setup instructions resolves
+  on a fresh instance.)
 - **No accounts — username identity.** Callers declare a username with the
-  `X-Username` header (REST and HTTP MCP; `AGENTHUB_USERNAME` env for stdio
-  MCP; default `anonymous`). The web UI sends the name from its “Acting as”
+  `X-Username` header (REST and HTTP MCP; `AGENTPERSONAHUB_USERNAME` env for
+  stdio MCP — the legacy `AGENTHUB_USERNAME` name is still accepted as a
+  fallback; default `anonymous`). The web UI sends the name from its “Acting as”
   field (stored in localStorage, default `localdev`). Items are stamped with
   their creator username and every mutation is appended to the audit log
   (`GET /audit`, web UI at `/audit`) under the caller username. It is
@@ -171,7 +174,7 @@ pnpm --filter @agenthub/api mcp:stdio  # MCP over stdio (spawned by agent harnes
 ```
 
 All configuration variables (`STORAGE`, `DYNAMODB_*`, `PORT`,
-`WEB_ORIGIN`, `AGENTHUB_USERNAME`, `RATE_LIMIT_*`, `VITE_API_URL`) are
+`WEB_ORIGIN`, `WEB_DIST_DIR`, `AGENTPERSONAHUB_USERNAME`, `RATE_LIMIT_*`, `VITE_API_URL`) are
 listed with defaults in `packages/api/.env.example` and
 `packages/web/.env.example`.
 
@@ -214,13 +217,14 @@ instructions an AI agent can follow to connect and use this MCP server.
 As its first step after connecting, llms.txt (like the MCP server's
 initialize instructions and the `get_started` prompt) tells the agent to
 read the official **Using Agent Persona Hub** skill — handle
-`agenthub/using-agent-persona-hub` — by calling
-`get_skill` with that username/slug. Note: on a fresh local instance
-that skill does **not** exist yet (local dev starts empty; the skill is
-only seeded in the demo/test fixture registry via
-`ensureAgentHubMcpSkill`/`seedRegistry`), so `get_skill` returns 404
-there and llms.txt tells the agent to continue with the llms.txt
-instructions directly as the fallback. Give your agent the **full**
+`agentpersonahub/using-agent-persona-hub` — by calling
+`get_skill` with that username/slug. Local startup installs that skill
+(`ensureAgentHubMcpSkill`) on an otherwise empty registry — a fresh
+instance has no personas or skills yet apart from it, and empty
+`list_agents`/`list_skills` results are expected, not an error. If
+`get_skill` still reports the skill not found (e.g. an older server),
+llms.txt tells the agent to continue with the llms.txt instructions
+directly as the fallback instead of stopping. Give your agent the **full**
 llms.txt URL for whichever host it
 can reach: `http://localhost:8080/llms.txt` only when the agent runs on this
 same machine (host dev servers: `http://localhost:3001/llms.txt`); over a LAN use this machine's IP (e.g.
@@ -245,7 +249,7 @@ Generic (any MCP client that supports remote Streamable HTTP servers):
 ```json
 {
   "mcpServers": {
-    "agenthub": {
+    "agent-persona-hub": {
       "url": "http://localhost:8080/mcp"
     }
   }
@@ -260,7 +264,7 @@ prefer the HTTP endpoint when the dev server is running, or set
 ```json
 {
   "mcpServers": {
-    "agenthub": {
+    "agent-persona-hub": {
       "command": "pnpm",
       "args": ["--filter", "@agenthub/api", "mcp:stdio"]
     }

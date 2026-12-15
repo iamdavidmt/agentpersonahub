@@ -198,7 +198,8 @@ describe('REST revisions + llms.txt', () => {
     expect(text).toContain('second connection')
     // First step on connecting: read the bootstrap skill before other work
     expect(text).toContain('get_skill')
-    expect(text).toContain('agenthub')
+    expect(text).toContain('agentpersonahub')
+    expect(text).not.toContain('agenthub')
     expect(text).toContain('using-agent-persona-hub')
     expect(text).toContain('Using Agent Persona Hub')
   })
