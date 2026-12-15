@@ -2,7 +2,8 @@
 import { ref, onMounted, onBeforeUnmount, computed, nextTick, watch } from 'vue'
 import { File, FileCode, FileJson, FileText, Folder } from 'lucide-vue-next'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
-import { api } from '@/api/client.js'
+import { api, currentWorkspaceId, setWorkspaceId } from '@/api/client.js'
+import { fetchWorkspaces, scopeLabel, workspaceNameMap } from '@/lib/workspace.js'
 import PersonaSections from '@/components/PersonaSections.vue'
 import {
   agentSkills,
@@ -20,6 +21,7 @@ import {
   type Agent,
   type PersonaExportFormat,
   type RequiredSkillRef,
+  type Workspace,
 } from '@agenthub/shared'
 
 const route = useRoute()
@@ -74,6 +76,35 @@ async function setView(next: 'profile' | 'source'): Promise<void> {
 const openMenu = ref<string | null>(null)
 const activeSection = ref('persona-overview')
 const selectedFile = ref('persona.md')
+
+// ── Scope + clone-to-workspace ───────────────────────────────────────────────
+const workspaces = ref<Workspace[]>([])
+const cloneWorkspaceId = ref(currentWorkspaceId())
+const cloneName = ref('')
+const cloneBusy = ref(false)
+const cloneError = ref('')
+const scopeText = computed(() =>
+  agent.value ? scopeLabel(agent.value, workspaceNameMap(workspaces.value)) : '',
+)
+const isGlobalPersona = computed(() => !agent.value || agent.value.scope !== 'workspace')
+
+async function cloneToWorkspace(): Promise<void> {
+  if (!agent.value || !cloneWorkspaceId.value) return
+  cloneBusy.value = true
+  cloneError.value = ''
+  try {
+    setWorkspaceId(cloneWorkspaceId.value)
+    const cloned = await api.post<Agent>(`/agents/${agent.value.id}/clone`, {
+      workspaceId: cloneWorkspaceId.value,
+      ...(cloneName.value.trim() ? { name: cloneName.value.trim() } : {}),
+    })
+    await router.push(`/${cloned.username}/${cloned.slug}`)
+  } catch {
+    cloneError.value = 'Could not clone this persona into that workspace.'
+  } finally {
+    cloneBusy.value = false
+  }
+}
 
 const editPath = computed(() => `/${agent.value?.username}/${agent.value?.slug}/edit`)
 
@@ -224,6 +255,7 @@ async function loadAgent(): Promise<void> {
 
 onMounted(() => {
   void loadAgent()
+  void fetchWorkspaces().then((ws) => { workspaces.value = ws })
 })
 
 // Same component instance serves every revision URL: reload when the
@@ -336,6 +368,7 @@ function downloadZip(format: PersonaExportFormat): void {
               Revision {{ agent.revision }}
               <span v-if="isViewingLatest" class="rounded-lg bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">latest</span>
             </span>
+            <span data-testid="scope-label" class="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-foreground">{{ scopeText }}</span>
             <span v-if="agent.licence" class="font-mono">{{ agent.licence }}</span>
             <span v-if="agent.category" class="capitalize">{{ agent.category }}</span>
             <span v-if="agent.persona?.role?.title" class="rounded-lg bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{{ agent.persona.role.title }}</span>
@@ -469,6 +502,47 @@ function downloadZip(format: PersonaExportFormat): void {
         Latest is revision {{ latestRevision }}:
         <RouterLink :to="revisionPath('latest')" class="font-medium text-primary hover:underline">view latest</RouterLink>
       </div>
+
+      <div
+        v-if="agent.sourceAssetId"
+        data-testid="clone-provenance"
+        class="mt-5 rounded-md border border-border bg-muted/50 px-4 py-3 text-sm"
+      >
+        Cloned from a global persona (source revision {{ agent.sourceVersion ?? '?' }}{{ agent.clonedAt ? `, cloned ${agent.clonedAt}` : '' }}).
+        This copy evolves independently — edits here never change the original.
+      </div>
+
+      <section
+        v-if="isGlobalPersona"
+        data-testid="clone-panel"
+        class="mt-5 rounded-md border border-border px-4 py-3 text-sm"
+        aria-label="Clone to workspace"
+      >
+        <h2 class="font-semibold">Clone to workspace</h2>
+        <p class="mt-1 text-muted-foreground">
+          Create an independent copy of this global persona inside a workspace, then
+          customise it there without changing the global original.
+        </p>
+        <form v-if="workspaces.length" class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="cloneToWorkspace">
+          <label class="block">
+            <span class="text-xs font-medium text-muted-foreground">Destination workspace</span>
+            <select v-model="cloneWorkspaceId" data-testid="clone-workspace" aria-label="Clone destination workspace" class="mt-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm">
+              <option v-for="ws in workspaces" :key="ws.id" :value="ws.id">{{ ws.name }}</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-xs font-medium text-muted-foreground">Copy name (optional)</span>
+            <input v-model="cloneName" data-testid="clone-name" :placeholder="agent.name" class="mt-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm" />
+          </label>
+          <button type="submit" data-action="clone-to-workspace" :disabled="cloneBusy || !cloneWorkspaceId" class="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+            {{ cloneBusy ? 'Cloning…' : 'Clone to workspace' }}
+          </button>
+        </form>
+        <p v-else class="mt-2 text-muted-foreground">
+          No workspaces yet — <RouterLink to="/workspaces" class="font-medium text-primary hover:underline">create one</RouterLink> to clone this persona into it.
+        </p>
+        <p v-if="cloneError" class="mt-2 text-destructive">{{ cloneError }}</p>
+      </section>
 
       <!-- ── View tabs ──────────────────────────────────────────────────── -->
       <div class="mt-6 flex gap-1 border-b border-border" role="tablist" aria-label="Persona views">

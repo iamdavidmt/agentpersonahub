@@ -32,6 +32,32 @@ export function setUsername(username: string): void {
   }
 }
 
+/**
+ * Active workspace context, mirroring the username pattern: the selected
+ * workspace id is stored in localStorage and sent as the `X-Workspace-Id`
+ * header on every request. The server validates it and confines listings
+ * and reads to global assets plus that workspace's. Empty = global library.
+ */
+export const WORKSPACE_STORAGE_KEY = 'agenthub_workspace_id'
+
+export function currentWorkspaceId(): string {
+  try {
+    return localStorage.getItem(WORKSPACE_STORAGE_KEY)?.trim() ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function setWorkspaceId(workspaceId: string): void {
+  const value = workspaceId.trim()
+  try {
+    if (value) localStorage.setItem(WORKSPACE_STORAGE_KEY, value)
+    else localStorage.removeItem(WORKSPACE_STORAGE_KEY)
+  } catch {
+    // Storage unavailable — requests simply run in the global context.
+  }
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -49,6 +75,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers: {
       'Content-Type': 'application/json',
       'X-Username': currentUsername(),
+      ...(currentWorkspaceId() ? { 'X-Workspace-Id': currentWorkspaceId() } : {}),
       ...options.headers,
     },
   })

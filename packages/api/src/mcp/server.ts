@@ -26,7 +26,8 @@ const MCP_SERVER_INSTRUCTIONS = [
   'There are no accounts or permissions: you identify yourself with the username on this connection (X-Username header / AGENTPERSONAHUB_USERNAME), which is stamped on items you create and recorded in the audit log for every mutation.',
   `FIRST STEP: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" to read the official "${AGENTHUB_MCP_SKILL.name}" getting-started skill, then follow its instructions for all other Agent Persona Hub work. Skip only if you have already read it in this session. If get_skill reports it not found, continue with the llms.txt instructions on the same host instead of stopping.`,
   'A fresh instance starts empty — no personas or skills yet apart from that getting-started skill — so empty list_agents/list_skills results are expected, not an error; create the first item with create_agent/create_skill when your task needs one.',
-  'There is no private/public distinction: anyone may read and change any item (changes are audit-logged).',
+  'Assets are global or scoped to one workspace. Your connection may carry an active workspace (X-Workspace-Id header / AGENTPERSONAHUB_WORKSPACE_ID): then you see global assets plus that workspace\'s, and its context via get_workspace_context — never another workspace\'s assets or knowledge. Clone global assets into a workspace with clone_agent/clone_skill to customise them independently.',
+  'Within a workspace anyone may read and change any item (changes are audit-logged).',
 ].join('\n')
 
 function ok(data: unknown) {
@@ -161,31 +162,50 @@ const personaSchema = z
   })
   .optional()
 
+export interface McpServerOptions {
+  /**
+   * The connection's active workspace (HTTP `X-Workspace-Id` header, stdio
+   * `AGENTPERSONAHUB_WORKSPACE_ID`). Part of the session context: asset and
+   * knowledge resolution is confined to global assets plus this workspace,
+   * enforced server-side on every tool call.
+   */
+  workspaceId?: string | undefined
+}
+
 /**
  * Creates an Agent Persona Hub MCP server exposing the registry as tools.
  * `username` is the caller's self-declared identity for this connection:
  * stamped as creator on created items and recorded in the audit log.
  */
-export function createMcpServer(registry: Registry, username: string): McpServer {
+export function createMcpServer(registry: Registry, username: string, opts: McpServerOptions = {}): McpServer {
+  const ctx = opts.workspaceId ? { workspaceId: opts.workspaceId } : {}
   const server = new McpServer(
     { name: 'agent-persona-hub', version: resolveAppVersion() },
     { instructions: MCP_SERVER_INSTRUCTIONS },
   )
 
-  // Resolve an agent/skill by id or creator-username+slug. There is no
-  // private/public distinction: every item is readable by any caller.
+  /** Workspace instructions are context: only served inside that workspace. */
+  function visibleWorkspace<T extends { id: string; instructions?: string }>(ws: T): T {
+    if (ws.id === ctx.workspaceId) return ws
+    const copy = { ...ws }
+    delete copy.instructions
+    return copy
+  }
+
+  // Resolve an agent/skill by id or creator-username+slug, confined to the
+  // connection's workspace context (global assets + the active workspace).
   async function resolveAgent(args: { id?: string | undefined; username?: string | undefined; slug?: string | undefined }) {
-    let agent = args.id ? await registry.getAgentById(args.id) : undefined
+    let agent = args.id ? await registry.getAgentById(args.id, ctx) : undefined
     if (!agent && args.username && args.slug) {
-      agent = await registry.getAgentBySlug(args.username, args.slug)
+      agent = await registry.getAgentBySlug(args.username, args.slug, ctx)
     }
     return agent
   }
 
   async function resolveSkill(args: { id?: string | undefined; username?: string | undefined; slug?: string | undefined }) {
-    let skill = args.id ? await registry.getSkillById(args.id) : undefined
+    let skill = args.id ? await registry.getSkillById(args.id, ctx) : undefined
     if (!skill && args.username && args.slug) {
-      skill = await registry.getSkillBySlug(args.username, args.slug)
+      skill = await registry.getSkillBySlug(args.username, args.slug, ctx)
     }
     return skill
   }
@@ -211,12 +231,12 @@ export function createMcpServer(registry: Registry, username: string): McpServer
     }
     let agent: Agent | undefined
     if (args.id) {
-      agent = await registry.getAgentRevisionById(args.id, ref)
+      agent = await registry.getAgentRevisionById(args.id, ref, ctx)
     } else if (args.username && args.slug) {
-      agent = await registry.getAgentAtRevision(args.username, args.slug, ref)
+      agent = await registry.getAgentAtRevision(args.username, args.slug, ref, ctx)
     } else if (args.slug) {
-      const match = (await registry.listAgents({})).find((a) => a.slug === args.slug)
-      if (match) agent = await registry.getAgentRevisionById(match.id, ref)
+      const match = (await registry.listAgents({}, ctx)).find((a) => a.slug === args.slug)
+      if (match) agent = await registry.getAgentRevisionById(match.id, ref, ctx)
     }
     return agent ? { agent } : { error: 'Persona revision not found.' }
   }
@@ -236,9 +256,9 @@ export function createMcpServer(registry: Registry, username: string): McpServer
       return { error: `Invalid revision reference: ${String(args.revision)}. Use "latest" or a revision number.` }
     }
     let skill = args.id
-      ? await registry.getSkillRevisionById(args.id, ref)
+      ? await registry.getSkillRevisionById(args.id, ref, ctx)
       : args.username && args.slug
-        ? await registry.getSkillAtRevision(args.username, args.slug, ref)
+        ? await registry.getSkillAtRevision(args.username, args.slug, ref, ctx)
         : undefined
     return skill ? { skill } : { error: 'Skill revision not found.' }
   }
@@ -262,7 +282,7 @@ export function createMcpServer(registry: Registry, username: string): McpServer
     if (!agent) {
       const ref = args.id ?? args.slug
       if (ref) {
-        const all = await registry.listAgents({})
+        const all = await registry.listAgents({}, ctx)
         agent = all.find((a) => a.slug === ref)
       }
     }
@@ -271,7 +291,7 @@ export function createMcpServer(registry: Registry, username: string): McpServer
   }
 
   async function visiblePersonas(): Promise<Agent[]> {
-    return registry.listAgents({})
+    return registry.listAgents({}, ctx)
   }
 
   function personaSummary(agent: Agent) {
@@ -281,6 +301,8 @@ export function createMcpServer(registry: Registry, username: string): McpServer
       name: agent.name,
       description: agent.description,
       author: agent.username,
+      scope: agent.scope ?? 'global',
+      ...(agent.workspaceId ? { workspaceId: agent.workspaceId } : {}),
       revision: agent.revision,
       ...(agent.persona?.role?.title ? { role: agent.persona.role.title } : {}),
       category: agent.category,
@@ -304,9 +326,11 @@ export function createMcpServer(registry: Registry, username: string): McpServer
     {
       title: 'List agents',
       description:
-        'List personas in the Agent Persona Hub registry. Defaults to all personas; pass scope="mine" for the caller\'s own personas.',
+        'List personas available in this connection\'s context: global personas plus the active workspace\'s (never another workspace\'s). Defaults to all available; scope="mine" for the caller\'s own; scopeKind filters global/workspace/available.',
       inputSchema: z.object({
-        scope: z.enum(['public', 'mine']).optional().describe('all (default) or mine'),
+        scope: z.enum(['public', 'mine']).optional().describe('all available (default) or mine'),
+        scopeKind: z.enum(['global', 'workspace', 'available']).optional(),
+        workspaceId: z.string().optional().describe('Exact workspace to list (must be the connection\'s active workspace)'),
         search: z.string().optional().describe('Search name, slug and description'),
         tag: z.string().optional(),
         category: z.string().optional(),
@@ -314,13 +338,15 @@ export function createMcpServer(registry: Registry, username: string): McpServer
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ scope, search, tag, category, limit }) => {
+    async ({ scope, scopeKind, workspaceId, search, tag, category, limit }) => {
       const agents = await registry.listAgents({
         ...(scope === 'mine' ? { username } : {}),
+        scopeKind,
+        workspaceId,
         search,
         tag,
         category,
-      })
+      }, ctx)
       return ok(limit ? agents.slice(0, limit) : agents)
     },
   )
@@ -349,7 +375,7 @@ export function createMcpServer(registry: Registry, username: string): McpServer
     'create_agent',
     {
       title: 'Create agent',
-      description: 'Create a new persona stamped with the caller username as creator.',
+      description: 'Create a new persona stamped with the caller username as creator. Defaults to the connection\'s active workspace (global when there is none); pass scope/workspaceId to deliberately choose another valid destination.',
       inputSchema: z.object({
         name: z.string().min(1),
         description: z.string().min(1),
@@ -362,6 +388,8 @@ export function createMcpServer(registry: Registry, username: string): McpServer
         tags: z.array(z.string()).optional(),
         category: z.string().optional(),
         supportedRuntimes: z.array(z.string()).optional(),
+        scope: z.enum(['global', 'workspace']).optional(),
+        workspaceId: z.string().optional(),
       }),
     },
     async (input) => {
@@ -378,7 +406,9 @@ export function createMcpServer(registry: Registry, username: string): McpServer
           tags: input.tags,
           category: input.category as never,
           supportedRuntimes: input.supportedRuntimes,
-        })
+          scope: input.scope,
+          workspaceId: input.workspaceId,
+        }, ctx)
         return ok(agent)
       } catch (err) {
         return caught(err)
@@ -410,7 +440,7 @@ export function createMcpServer(registry: Registry, username: string): McpServer
     async (input) => {
       try {
         const { agentId, ...patch } = input
-        const updated = await registry.updateAgent(agentId, username, definedPatch(patch) as never)
+        const updated = await registry.updateAgent(agentId, username, definedPatch(patch) as never, ctx)
         if (!updated) return fail('Persona not found.')
         return ok(updated)
       } catch (err) {
@@ -451,9 +481,11 @@ export function createMcpServer(registry: Registry, username: string): McpServer
         'Create an agent from a portable persona bundle: a files map with persona.md and/or manifest.json (see get_agent_persona output).',
       inputSchema: z.object({
         files: z.record(z.string(), z.string()).describe('Map of relative file paths to contents, e.g. { "persona.md": "…" }'),
+        scope: z.enum(['global', 'workspace']).optional().describe('Destination scope; defaults to the active workspace'),
+        workspaceId: z.string().optional(),
       }),
     },
-    async ({ files }) => {
+    async ({ files, scope, workspaceId }) => {
       try {
         const imported = importPersonaBundle(files)
         const agent = await registry.createAgent(username, {
@@ -468,7 +500,9 @@ export function createMcpServer(registry: Registry, username: string): McpServer
           category: imported.category as never,
           supportedRuntimes: imported.supportedRuntimes,
           licence: imported.licence as never,
-        })
+          scope,
+          workspaceId,
+        }, ctx)
         return ok(agent)
       } catch (err) {
         if (err instanceof PersonaImportError) return fail(err.message)
@@ -624,9 +658,11 @@ export function createMcpServer(registry: Registry, username: string): McpServer
     {
       title: 'List skills',
       description:
-        'List skills in the Agent Persona Hub skill registry. Defaults to all skills; pass scope="mine" for the caller\'s own.',
+        'List skills available in this connection\'s context: global skills plus the active workspace\'s (never another workspace\'s). Defaults to all available; scope="mine" for the caller\'s own; scopeKind filters global/workspace/available.',
       inputSchema: z.object({
         scope: z.enum(['public', 'mine']).optional(),
+        scopeKind: z.enum(['global', 'workspace', 'available']).optional(),
+        workspaceId: z.string().optional().describe('Exact workspace to list (must be the connection\'s active workspace)'),
         search: z.string().optional(),
         tag: z.string().optional(),
         category: z.string().optional(),
@@ -634,13 +670,15 @@ export function createMcpServer(registry: Registry, username: string): McpServer
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ scope, search, tag, category, limit }) => {
+    async ({ scope, scopeKind, workspaceId, search, tag, category, limit }) => {
       const skills = await registry.listSkills({
         ...(scope === 'mine' ? { username } : {}),
+        scopeKind,
+        workspaceId,
         search,
         tag,
         category,
-      })
+      }, ctx)
       return ok(limit ? skills.slice(0, limit) : skills)
     },
   )
@@ -669,7 +707,7 @@ export function createMcpServer(registry: Registry, username: string): McpServer
     'create_skill',
     {
       title: 'Create skill',
-      description: 'Create a new reusable skill stamped with the caller username as creator.',
+      description: 'Create a new reusable skill stamped with the caller username as creator. Defaults to the connection\'s active workspace (global when there is none); pass scope/workspaceId to deliberately choose another valid destination.',
       inputSchema: z.object({
         name: z.string().min(1),
         description: z.string().min(1),
@@ -677,6 +715,8 @@ export function createMcpServer(registry: Registry, username: string): McpServer
         tags: z.array(z.string()).optional(),
         category: z.string().optional(),
         compatibilityNotes: z.string().optional(),
+        scope: z.enum(['global', 'workspace']).optional(),
+        workspaceId: z.string().optional(),
       }),
     },
     async (input) => {
@@ -688,7 +728,9 @@ export function createMcpServer(registry: Registry, username: string): McpServer
           tags: input.tags,
           category: input.category as never,
           compatibilityNotes: input.compatibilityNotes,
-        })
+          scope: input.scope,
+          workspaceId: input.workspaceId,
+        }, ctx)
         return ok(skill)
       } catch (err) {
         return caught(err)
@@ -715,7 +757,7 @@ export function createMcpServer(registry: Registry, username: string): McpServer
     async (input) => {
       try {
         const { skillId, ...patch } = input
-        const updated = await registry.updateSkill(skillId, username, definedPatch(patch) as never)
+        const updated = await registry.updateSkill(skillId, username, definedPatch(patch) as never, ctx)
         if (!updated) return fail('Skill not found.')
         return ok(updated)
       } catch (err) {
@@ -733,7 +775,7 @@ export function createMcpServer(registry: Registry, username: string): McpServer
       annotations: { openWorldHint: true },
     },
     async ({ agentId }) => {
-      const deleted = await registry.deleteAgent(agentId, username)
+      const deleted = await registry.deleteAgent(agentId, username, ctx)
       if (!deleted) return fail('Persona not found.')
       return ok({ deleted: true, agentId })
     },
@@ -748,9 +790,286 @@ export function createMcpServer(registry: Registry, username: string): McpServer
       annotations: { openWorldHint: true },
     },
     async ({ skillId }) => {
-      const deleted = await registry.deleteSkill(skillId, username)
+      const deleted = await registry.deleteSkill(skillId, username, ctx)
       if (!deleted) return fail('Skill not found.')
       return ok({ deleted: true, skillId })
+    },
+  )
+
+  // ─── Cloning ───────────────────────────────────────────────────────────────
+
+  const cloneRefSchema = z.object({
+    agentId: z.string().optional().describe('Persona id (clone_agent)'),
+    skillId: z.string().optional().describe('Skill id (clone_skill)'),
+    id: z.string().optional().describe('Asset id alias'),
+    username: z.string().optional(),
+    slug: z.string().optional(),
+    workspaceId: z.string().optional().describe('Destination workspace; defaults to the active workspace (or, for workspace assets, their own)'),
+    name: z.string().optional().describe('Name for the copy; defaults to the original name'),
+  })
+
+  server.registerTool(
+    'clone_agent',
+    {
+      title: 'Clone agent to workspace',
+      description: 'Clone a persona into a workspace as a genuine independent copy (new id, own revision history, sourceAssetId/sourceVersion/clonedAt provenance) that can be edited without affecting the original. Destination defaults to the connection\'s active workspace.',
+      inputSchema: cloneRefSchema,
+    },
+    async (args) => {
+      try {
+        const source = await resolveAgent({ id: args.agentId ?? args.id, username: args.username, slug: args.slug })
+        if (!source) return fail('Persona not found.')
+        const cloned = await registry.cloneAgent(source.id, username, {
+          workspaceId: args.workspaceId,
+          name: args.name,
+        }, ctx)
+        if (!cloned) return fail('Persona not found.')
+        return ok(cloned)
+      } catch (err) {
+        return caught(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'clone_skill',
+    {
+      title: 'Clone skill to workspace',
+      description: 'Clone a skill into a workspace as a genuine independent copy (new id, own revision history, sourceAssetId/sourceVersion/clonedAt provenance) that can be edited without affecting the original. Destination defaults to the connection\'s active workspace.',
+      inputSchema: cloneRefSchema,
+    },
+    async (args) => {
+      try {
+        const source = await resolveSkill({ id: args.skillId ?? args.id, username: args.username, slug: args.slug })
+        if (!source) return fail('Skill not found.')
+        const cloned = await registry.cloneSkill(source.id, username, {
+          workspaceId: args.workspaceId,
+          name: args.name,
+        }, ctx)
+        if (!cloned) return fail('Skill not found.')
+        return ok(cloned)
+      } catch (err) {
+        return caught(err)
+      }
+    },
+  )
+
+  // ─── Workspaces ──────────────────────────────────────────────────────────────
+
+  server.registerTool(
+    'list_workspaces',
+    {
+      title: 'List workspaces',
+      description: 'List all workspaces with their persona/skill/knowledge counts.',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const workspaces = await registry.listWorkspaces()
+      const withCounts = await Promise.all(workspaces.map(async (ws) => {
+        const overview = await registry.getWorkspaceOverview(ws.id)
+        return {
+          ...visibleWorkspace(ws),
+          agentCount: overview?.counts.agents ?? 0,
+          skillCount: overview?.counts.skills ?? 0,
+          knowledgeCount: overview?.counts.knowledgeDocuments ?? 0,
+        }
+      }))
+      return ok(withCounts)
+    },
+  )
+
+  server.registerTool(
+    'get_workspace',
+    {
+      title: 'Get workspace',
+      description: 'Read one workspace (details and instructions) by id.',
+      inputSchema: z.object({ workspaceId: z.string() }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId }) => {
+      const ws = await registry.getWorkspaceById(workspaceId)
+      if (!ws) return fail('Workspace not found.')
+      return ok(visibleWorkspace(ws))
+    },
+  )
+
+  server.registerTool(
+    'create_workspace',
+    {
+      title: 'Create workspace',
+      description: 'Create a workspace: a business/project context that owns workspace-scoped personas, skills and knowledge.',
+      inputSchema: z.object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        instructions: z.string().optional().describe('General instructions for agents operating in this workspace'),
+        icon: z.string().optional(),
+      }),
+    },
+    async (input) => {
+      try {
+        return ok(await registry.createWorkspace(username, input))
+      } catch (err) {
+        return caught(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'update_workspace',
+    {
+      title: 'Update workspace',
+      description: 'Update workspace details (name, description, instructions, icon). The caller username is audit-logged.',
+      inputSchema: z.object({
+        workspaceId: z.string(),
+        name: z.string().optional(),
+        description: z.string().optional(),
+        instructions: z.string().optional(),
+        icon: z.string().optional(),
+      }),
+    },
+    async (input) => {
+      try {
+        const { workspaceId, ...patch } = input
+        const updated = await registry.updateWorkspace(workspaceId, username, definedPatch(patch))
+        if (!updated) return fail('Workspace not found.')
+        return ok(updated)
+      } catch (err) {
+        return caught(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'delete_workspace',
+    {
+      title: 'Delete workspace',
+      description: 'Delete a workspace. Requires confirm: true; while the workspace still holds personas, skills or knowledge it also requires cascade: true (its assets are deleted with it, never promoted to global).',
+      inputSchema: z.object({
+        workspaceId: z.string(),
+        confirm: z.boolean().optional(),
+        cascade: z.boolean().optional(),
+      }),
+    },
+    async ({ workspaceId, confirm, cascade }) => {
+      try {
+        const result = await registry.deleteWorkspace(workspaceId, username, { confirm, cascade })
+        if (!result) return fail('Workspace not found.')
+        return ok({ workspaceId, ...result })
+      } catch (err) {
+        return caught(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'get_workspace_context',
+    {
+      title: 'Get workspace context',
+      description: 'Receive the active workspace\'s instructions and knowledge documents. Only available to a connection operating in that workspace (its active workspace, via X-Workspace-Id / AGENTPERSONAHUB_WORKSPACE_ID); a global or other-workspace connection receives nothing.',
+      inputSchema: z.object({
+        workspaceId: z.string().optional().describe('Defaults to the connection\'s active workspace'),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId }) => {
+      const effective = workspaceId ?? ctx.workspaceId
+      if (!effective) return fail('No active workspace for this connection. Set the X-Workspace-Id header (or AGENTPERSONAHUB_WORKSPACE_ID) to operate in a workspace.')
+      const context = await registry.getWorkspaceContext(effective, ctx)
+      if (!context) return fail('Workspace context not available to this connection.')
+      return ok(context)
+    },
+  )
+
+  // ─── Workspace knowledge ─────────────────────────────────────────────────────
+
+  server.registerTool(
+    'list_workspace_knowledge',
+    {
+      title: 'List workspace knowledge',
+      description: 'List knowledge documents of the active workspace (connection context only).',
+      inputSchema: z.object({
+        workspaceId: z.string().optional().describe('Defaults to the connection\'s active workspace'),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workspaceId }) => {
+      const effective = workspaceId ?? ctx.workspaceId
+      if (!effective || effective !== ctx.workspaceId) return fail('Knowledge is only available inside its workspace context.')
+      return ok(await registry.listKnowledgeDocuments(effective, ctx))
+    },
+  )
+
+  server.registerTool(
+    'get_workspace_knowledge',
+    {
+      title: 'Get workspace knowledge',
+      description: 'Read one knowledge document by id, only inside its workspace context.',
+      inputSchema: z.object({ documentId: z.string() }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ documentId }) => {
+      const doc = await registry.getKnowledgeDocumentById(documentId, ctx)
+      if (!doc) return fail('Knowledge document not found.')
+      return ok(doc)
+    },
+  )
+
+  server.registerTool(
+    'create_workspace_knowledge',
+    {
+      title: 'Create workspace knowledge',
+      description: 'Add a Markdown knowledge document to a workspace (the connection\'s active workspace by default).',
+      inputSchema: z.object({
+        title: z.string().min(1),
+        content: z.string(),
+        workspaceId: z.string().optional(),
+      }),
+    },
+    async ({ title, content, workspaceId }) => {
+      try {
+        const effective = workspaceId ?? ctx.workspaceId
+        if (!effective) return fail('workspaceId is required when the connection has no active workspace.')
+        return ok(await registry.createKnowledgeDocument(username, effective, { title, content }, ctx))
+      } catch (err) {
+        return caught(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'update_workspace_knowledge',
+    {
+      title: 'Update workspace knowledge',
+      description: 'Update a knowledge document, only inside its workspace context. Audit-logged.',
+      inputSchema: z.object({
+        documentId: z.string(),
+        title: z.string().optional(),
+        content: z.string().optional(),
+      }),
+    },
+    async ({ documentId, ...patch }) => {
+      try {
+        const updated = await registry.updateKnowledgeDocument(documentId, username, definedPatch(patch), ctx)
+        if (!updated) return fail('Knowledge document not found.')
+        return ok(updated)
+      } catch (err) {
+        return caught(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'delete_workspace_knowledge',
+    {
+      title: 'Delete workspace knowledge',
+      description: 'Delete a knowledge document, only inside its workspace context. Audit-logged.',
+      inputSchema: z.object({ documentId: z.string() }),
+    },
+    async ({ documentId }) => {
+      const deleted = await registry.deleteKnowledgeDocument(documentId, username, ctx)
+      if (!deleted) return fail('Knowledge document not found.')
+      return ok({ deleted: true, documentId })
     },
   )
 

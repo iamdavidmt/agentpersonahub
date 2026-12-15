@@ -59,6 +59,15 @@ export const router = createRouter({
       component: () => import('@/pages/SkillNewPage.vue'),
     },
     {
+      // Must precede /:username (which would capture "workspaces" as a creator name).
+      path: '/workspaces',
+      component: () => import('@/pages/WorkspacesPage.vue'),
+    },
+    {
+      path: '/workspaces/:id',
+      component: () => import('@/pages/WorkspaceDetailPage.vue'),
+    },
+    {
       // Must precede /:username (which would capture "audit" as a creator name).
       path: '/audit',
       component: () => import('@/pages/AuditPage.vue'),

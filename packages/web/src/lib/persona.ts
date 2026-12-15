@@ -16,6 +16,8 @@ export interface AgentEditorPayload {
   avatarUrl?: string | undefined
   systemInstructions?: string | undefined
   tags: string[]
+  scope?: 'global' | 'workspace' | undefined
+  workspaceId?: string | undefined
 }
 
 /** One editor line per required skill: `username/slug` (username optional). */

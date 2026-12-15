@@ -224,6 +224,62 @@ describe('DynamoRegistry — seeding and table bootstrap', () => {
   })
 })
 
+describe('DynamoRegistry — workspaces', () => {
+  it('round-trips workspaces, scoped assets, clones and knowledge', async () => {
+    const { fake, registry } = makeRegistry()
+    const ws = await registry.createWorkspace('alice', {
+      name: 'Acme', instructions: 'Use British English.',
+    })
+    const other = await registry.createWorkspace('alice', { name: 'Other' })
+
+    const globalSkill = await registry.createSkill('alice', {
+      name: 'SEO Research', description: 'g', instructions: 'Search',
+    })
+    expect(globalSkill.scope).toBe('global')
+
+    const scoped = await registry.createSkill(
+      'alice', { name: 'Acme SEO', description: 'x' }, { workspaceId: ws.id },
+    )
+    expect(scoped.scope).toBe('workspace')
+    expect(scoped.workspaceId).toBe(ws.id)
+
+    // Isolation over the fake Dynamo client (scan/query paths).
+    expect((await registry.listSkills({})).map((s) => s.id)).toEqual([globalSkill.id])
+    expect((await registry.listSkills({}, { workspaceId: ws.id })).map((s) => s.id).sort())
+      .toEqual([globalSkill.id, scoped.id].sort())
+    expect(await registry.getSkillById(scoped.id, { workspaceId: other.id })).toBeUndefined()
+    expect((await registry.getSkillById(scoped.id, { workspaceId: ws.id }))?.name).toBe('Acme SEO')
+
+    // Clone + provenance, independently editable.
+    const clone = await registry.cloneSkill(globalSkill.id, 'bob', { workspaceId: ws.id })
+    expect(clone!.sourceAssetId).toBe(globalSkill.id)
+    await registry.updateSkill(clone!.id, 'bob', { instructions: 'Acme search' }, { workspaceId: ws.id })
+    expect((await registry.getSkillById(globalSkill.id))?.instructions).toBe('Search')
+
+    // Knowledge is stored under the workspace partition and context-gated.
+    const doc = await registry.createKnowledgeDocument('alice', ws.id, {
+      title: 'Brand', content: 'Friendly.',
+    })
+    expect((await registry.listKnowledgeDocuments(ws.id, { workspaceId: ws.id })).map((d) => d.id))
+      .toEqual([doc.id])
+    expect(await registry.listKnowledgeDocuments(ws.id)).toEqual([])
+    const ctx = await registry.getWorkspaceContext(ws.id, { workspaceId: ws.id })
+    expect(ctx?.instructions).toBe('Use British English.')
+
+    // Legacy items (no scope field) read back as global.
+    const legacyItem = [...fake.items.values()].find((i) => i['entityType'] === 'SKILL' && i['name'] === 'SEO Research')!
+    delete legacyItem['scope']
+    expect((await registry.getSkillById(globalSkill.id))?.scope).toBe('global')
+
+    // Safe deletion cascades only with confirmation.
+    await expect(registry.deleteWorkspace(ws.id, 'alice', { confirm: true })).rejects.toThrow()
+    await registry.deleteWorkspace(ws.id, 'alice', { confirm: true, cascade: true })
+    expect(await registry.getWorkspaceById(ws.id)).toBeUndefined()
+    expect(await registry.getSkillById(scoped.id, { workspaceId: ws.id })).toBeUndefined()
+    expect((await registry.listSkills({})).map((s) => s.id)).toEqual([globalSkill.id])
+  })
+})
+
 describe('resolveStorageKind', () => {
   it('prefers explicit STORAGE', () => {
     expect(resolveStorageKind({ STORAGE: 'memory', DYNAMODB_ENDPOINT: 'http://localhost:8000' })).toBe('memory')

@@ -1,7 +1,7 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { createMcpServer } from './mcp/server.js'
 import { createRegistryForLocalDev } from './store/factory.js'
-import { usernameFromHeader } from './middleware/identity.js'
+import { usernameFromHeader, workspaceIdFromHeader } from './middleware/identity.js'
 
 /**
  * stdio MCP entry point: agent harnesses that spawn a local process
@@ -13,14 +13,16 @@ import { usernameFromHeader } from './middleware/identity.js'
  *
  * Caller identity is the AGENTPERSONAHUB_USERNAME environment variable
  * (default "anonymous"), stamped on created items and audit-logged. The
- * legacy AGENTHUB_USERNAME name is still accepted as a fallback.
+ * legacy AGENTHUB_USERNAME name is still accepted as a fallback. The active
+ * workspace is AGENTPERSONAHUB_WORKSPACE_ID, when set.
  */
 async function main(): Promise<void> {
   const registry = await createRegistryForLocalDev()
   const username = usernameFromHeader(
     process.env['AGENTPERSONAHUB_USERNAME'] ?? process.env['AGENTHUB_USERNAME'],
   )
-  const server = createMcpServer(registry, username)
+  const workspaceId = workspaceIdFromHeader(process.env['AGENTPERSONAHUB_WORKSPACE_ID'])
+  const server = createMcpServer(registry, username, { workspaceId })
   const transport = new StdioServerTransport()
   await server.connect(transport)
 }

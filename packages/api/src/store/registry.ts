@@ -12,25 +12,34 @@ import {
   type RevisionRef,
   type Agent,
   type AgentRevision,
+  type AssetScope,
+  type AuditEntityType,
   type Skill,
   type SkillRevision,
+  type Workspace,
+  type WorkspaceKnowledgeDocument,
 } from '@agenthub/shared'
 import {
   applyAgentPatch,
+  applyScopeFields,
   applySkillPatch,
+  assetScopeOf,
   buildCreatedAgent,
   buildCreatedSkill,
   filterAgents,
   filterSkills,
 } from './service.js'
 
+export { assetScopeOf }
+
 /**
  * Agent Persona Hub has no user accounts. Callers (people and AI agents) identify
  * themselves with a self-declared `username` string, passed to every
  * mutating registry call. It is stamped on created items as their creator
  * and recorded in the audit log for every mutation — attribution only, it
- * grants no permissions. There is no private/public distinction: every
- * item is readable by any caller.
+ * grants no permissions. Ownership is by scope instead: global assets are
+ * readable by any caller; workspace assets and knowledge are only served
+ * inside their workspace's validated context (see WorkspaceContext).
  */
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
@@ -40,6 +49,11 @@ export type RegistryErrorCode =
   | 'INVALID_LICENCE'
   | 'INVALID_PERSONA'
   | 'INVALID_REQUIRED_SKILL'
+  | 'INVALID_SCOPE'
+  | 'INVALID_WORKSPACE'
+  | 'WORKSPACE_NOT_FOUND'
+  | 'WORKSPACE_NOT_EMPTY'
+  | 'CONFIRMATION_REQUIRED'
 
 export class RegistryError extends Error {
   constructor(
@@ -175,8 +189,19 @@ export function fieldsChanged<T extends object>(
   )
 }
 
+function scopeSnapshotFields(asset: Agent | Skill): Pick<Agent, 'scope' | 'workspaceId' | 'sourceAssetId' | 'sourceVersion' | 'clonedAt'> {
+  return {
+    scope: assetScopeOf(asset),
+    ...(assetScopeOf(asset) === 'workspace' ? { workspaceId: asset.workspaceId } : {}),
+    ...(asset.sourceAssetId !== undefined ? { sourceAssetId: asset.sourceAssetId } : {}),
+    ...(asset.sourceVersion !== undefined ? { sourceVersion: asset.sourceVersion } : {}),
+    ...(asset.clonedAt !== undefined ? { clonedAt: asset.clonedAt } : {}),
+  }
+}
+
 export function agentSnapshot(agent: Agent, username: string, ts: string): AgentRevision {
   return {
+    ...scopeSnapshotFields(agent),
     agentId: agent.id,
     revision: agent.revision ?? 1,
     slug: agent.slug,
@@ -199,6 +224,7 @@ export function agentSnapshot(agent: Agent, username: string, ts: string): Agent
 
 export function skillSnapshot(skill: Skill, username: string, ts: string): SkillRevision {
   return {
+    ...scopeSnapshotFields(skill),
     skillId: skill.id,
     revision: skill.revision ?? 1,
     slug: skill.slug,
@@ -228,6 +254,7 @@ function agentFromRevision(current: Agent, snap: AgentRevision): Agent {
   }
   const skills = mergeSkillRefs(snap.skills, legacy.requiredSkills, legacy.recommendedSkills, legacy.optionalSkills)
   const agent: Agent = {
+    ...scopeSnapshotFields(current),
     id: current.id,
     slug: snap.slug ?? current.slug,
     username: current.username,
@@ -253,6 +280,7 @@ function agentFromRevision(current: Agent, snap: AgentRevision): Agent {
 /** Rebuilds the Skill as it looked at one revision — see agentFromRevision. */
 function skillFromRevision(current: Skill, snap: SkillRevision): Skill {
   return {
+    ...scopeSnapshotFields(current),
     id: current.id,
     slug: snap.slug ?? current.slug,
     username: current.username,
@@ -271,12 +299,20 @@ function skillFromRevision(current: Skill, snap: SkillRevision): Skill {
 
 // ─── Inputs ──────────────────────────────────────────────────────────────────
 
+/** Which scope of assets a listing returns. */
+export type ScopeKind = 'global' | 'workspace' | 'available'
+
 export interface AgentListFilter {
   /** Creator username to list items by. */
   username?: string | undefined
   search?: string | undefined
   tag?: string | undefined
   category?: string | undefined
+  scopeKind?: ScopeKind | undefined
+  /** Exact workspace to list (only assets of that workspace). */
+  workspaceId?: string | undefined
+  /** Active workspace context for available/workspace listings. */
+  activeWorkspaceId?: string | undefined
 }
 
 export interface SkillListFilter {
@@ -284,17 +320,81 @@ export interface SkillListFilter {
   search?: string | undefined
   tag?: string | undefined
   category?: string | undefined
+  scopeKind?: ScopeKind | undefined
+  workspaceId?: string | undefined
+  activeWorkspaceId?: string | undefined
 }
 
 export interface AuditListFilter {
   username?: string | undefined
-  entityType?: 'agent' | 'skill' | undefined
+  entityType?: AuditEntityType | undefined
   limit?: number | undefined
+}
+
+/**
+ * The validated active-workspace context for a request/connection.
+ * Established server-side (REST `X-Workspace-Id` header, MCP connection
+ * header/env) and checked against stored records on every operation —
+ * never trusted as a bare id alone. Absent means the global context.
+ */
+export interface WorkspaceContext {
+  workspaceId?: string | undefined
+}
+
+export interface CreateWorkspaceInput {
+  name: string
+  description?: string | undefined
+  instructions?: string | undefined
+  icon?: string | undefined
+}
+
+export interface UpdateWorkspaceInput {
+  name?: string | undefined
+  description?: string | undefined
+  instructions?: string | undefined
+  icon?: string | undefined
+}
+
+export interface CreateKnowledgeInput {
+  title: string
+  content: string
+}
+
+export interface UpdateKnowledgeInput {
+  title?: string | undefined
+  content?: string | undefined
+}
+
+export interface CloneDestination {
+  workspaceId?: string | undefined
+  name?: string | undefined
+}
+
+export interface DeleteWorkspaceOptions {
+  confirm?: boolean | undefined
+  cascade?: boolean | undefined
+}
+
+export interface WorkspaceContextResult {
+  workspace: Workspace
+  instructions: string
+  knowledgeDocuments: WorkspaceKnowledgeDocument[]
+}
+
+export interface WorkspaceOverview {
+  workspace: Workspace
+  agents: Agent[]
+  skills: Skill[]
+  knowledgeDocuments: WorkspaceKnowledgeDocument[]
+  counts: { agents: number; skills: number; knowledgeDocuments: number }
 }
 
 export interface CreateAgentInput {
   name: string
   description: string
+  /** Destination scope; defaults from the active workspace context, else global. */
+  scope?: AssetScope | undefined
+  workspaceId?: string | undefined
   readme?: string | undefined
   avatarUrl?: string | undefined
   persona?: Agent['persona'] | undefined
@@ -310,6 +410,9 @@ export interface CreateAgentInput {
 export interface CreateSkillInput {
   name: string
   description: string
+  /** Destination scope; defaults from the active workspace context, else global. */
+  scope?: AssetScope | undefined
+  workspaceId?: string | undefined
   instructions?: string | undefined
   tags?: string[] | undefined
   category?: Skill['category'] | undefined
@@ -327,29 +430,49 @@ export interface CreateSkillInput {
 // (on every mutation). Updates/deletes are not ownership-checked.
 
 export interface Registry {
-  listAgents(filter?: AgentListFilter): Promise<Agent[]>
-  getAgentById(id: string): Promise<Agent | undefined>
-  getAgentBySlug(username: string, slug: string): Promise<Agent | undefined>
-  createAgent(username: string, input: CreateAgentInput): Promise<Agent>
-  updateAgent(id: string, username: string, patch: Partial<CreateAgentInput>): Promise<Agent | null>
-  deleteAgent(id: string, username: string): Promise<boolean>
+  listAgents(filter?: AgentListFilter, ctx?: WorkspaceContext): Promise<Agent[]>
+  getAgentById(id: string, ctx?: WorkspaceContext): Promise<Agent | undefined>
+  getAgentBySlug(username: string, slug: string, ctx?: WorkspaceContext): Promise<Agent | undefined>
+  createAgent(username: string, input: CreateAgentInput, ctx?: WorkspaceContext): Promise<Agent>
+  updateAgent(id: string, username: string, patch: Partial<CreateAgentInput>, ctx?: WorkspaceContext): Promise<Agent | null>
+  deleteAgent(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean>
+  /** Clone a persona into a workspace (or duplicate it within its own). Null when the source is not found/accessible in `ctx`. */
+  cloneAgent(sourceId: string, username: string, destination?: CloneDestination, ctx?: WorkspaceContext): Promise<Agent | null>
   listAgentRevisions(agentId: string): Promise<AgentRevision[]>
   /** Agent at a revision ref (`'latest'` or a revision number), by creator username + slug. */
-  getAgentAtRevision(username: string, slug: string, revision: RevisionRef): Promise<Agent | undefined>
+  getAgentAtRevision(username: string, slug: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Agent | undefined>
   /** Agent at a revision ref, by id. */
-  getAgentRevisionById(id: string, revision: RevisionRef): Promise<Agent | undefined>
+  getAgentRevisionById(id: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Agent | undefined>
 
-  listSkills(filter?: SkillListFilter): Promise<Skill[]>
-  getSkillById(id: string): Promise<Skill | undefined>
-  getSkillBySlug(username: string, slug: string): Promise<Skill | undefined>
-  createSkill(username: string, input: CreateSkillInput): Promise<Skill>
-  updateSkill(id: string, username: string, patch: Partial<CreateSkillInput>): Promise<Skill | null>
-  deleteSkill(id: string, username: string): Promise<boolean>
+  listSkills(filter?: SkillListFilter, ctx?: WorkspaceContext): Promise<Skill[]>
+  getSkillById(id: string, ctx?: WorkspaceContext): Promise<Skill | undefined>
+  getSkillBySlug(username: string, slug: string, ctx?: WorkspaceContext): Promise<Skill | undefined>
+  createSkill(username: string, input: CreateSkillInput, ctx?: WorkspaceContext): Promise<Skill>
+  updateSkill(id: string, username: string, patch: Partial<CreateSkillInput>, ctx?: WorkspaceContext): Promise<Skill | null>
+  deleteSkill(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean>
+  /** Clone a skill into a workspace (or duplicate it within its own). Null when the source is not found/accessible in `ctx`. */
+  cloneSkill(sourceId: string, username: string, destination?: CloneDestination, ctx?: WorkspaceContext): Promise<Skill | null>
   listSkillRevisions(skillId: string): Promise<SkillRevision[]>
   /** Skill at a revision ref (`'latest'` or a revision number), by creator username + slug. */
-  getSkillAtRevision(username: string, slug: string, revision: RevisionRef): Promise<Skill | undefined>
+  getSkillAtRevision(username: string, slug: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Skill | undefined>
   /** Skill at a revision ref, by id. */
-  getSkillRevisionById(id: string, revision: RevisionRef): Promise<Skill | undefined>
+  getSkillRevisionById(id: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Skill | undefined>
+
+  createWorkspace(username: string, input: CreateWorkspaceInput): Promise<Workspace>
+  getWorkspaceById(id: string): Promise<Workspace | undefined>
+  listWorkspaces(): Promise<Workspace[]>
+  updateWorkspace(id: string, username: string, patch: UpdateWorkspaceInput): Promise<Workspace | null>
+  /** Safe deletion: needs `confirm`, and `cascade` while assets/knowledge remain. Null when not found. */
+  deleteWorkspace(id: string, username: string, opts?: DeleteWorkspaceOptions): Promise<{ deleted: true; agents: number; skills: number; knowledgeDocuments: number } | null>
+  getWorkspaceOverview(id: string): Promise<WorkspaceOverview | undefined>
+  /** Instructions + knowledge for an agent operating in this workspace; undefined outside it. */
+  getWorkspaceContext(id: string, ctx?: WorkspaceContext): Promise<WorkspaceContextResult | undefined>
+
+  createKnowledgeDocument(username: string, workspaceId: string, input: CreateKnowledgeInput, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument>
+  listKnowledgeDocuments(workspaceId: string, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument[]>
+  getKnowledgeDocumentById(id: string, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument | undefined>
+  updateKnowledgeDocument(id: string, username: string, patch: UpdateKnowledgeInput, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument | null>
+  deleteKnowledgeDocument(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean>
 
   listAuditEntries(filter?: AuditListFilter): Promise<AuditLogEntry[]>
 }
@@ -375,6 +498,17 @@ export interface RegistryPersistence {
 
   putAuditEntry(entry: AuditLogEntry): Promise<void>
   listAuditEntries(): Promise<AuditLogEntry[]>
+
+  listWorkspaces(): Promise<Workspace[]>
+  getWorkspaceById(id: string): Promise<Workspace | undefined>
+  putWorkspace(workspace: Workspace): Promise<void>
+  /** Deletes the workspace record and all of its knowledge documents. */
+  deleteWorkspaceCascade(id: string): Promise<void>
+
+  listKnowledgeDocuments(workspaceId: string): Promise<WorkspaceKnowledgeDocument[]>
+  getKnowledgeDocumentById(id: string): Promise<WorkspaceKnowledgeDocument | undefined>
+  putKnowledgeDocument(doc: WorkspaceKnowledgeDocument): Promise<void>
+  deleteKnowledgeDocument(id: string, workspaceId: string): Promise<void>
 }
 
 function uniqueSlugFrom(
@@ -414,7 +548,16 @@ export function withUnifiedSkills(agent: Agent): Agent {
   delete rest.requiredSkills
   delete rest.recommendedSkills
   delete rest.optionalSkills
-  return { ...rest, ...(skills.length ? { skills } : {}) } as Agent
+  const normalized = { ...rest, ...(skills.length ? { skills } : {}) } as Agent
+  applyScopeFields(normalized, agent)
+  return normalized
+}
+
+/** Normalizes a skill copy's scope fields (legacy records read as global). */
+function withScope<T extends Agent | Skill>(asset: T): T {
+  const copy = clone(asset)
+  applyScopeFields(copy, asset)
+  return copy
 }
 
 export class RegistryService implements Registry {
@@ -423,9 +566,9 @@ export class RegistryService implements Registry {
   protected async recordAudit(
     username: string,
     action: AuditAction,
-    entityType: 'agent' | 'skill',
+    entityType: AuditEntityType,
     entityId: string,
-    entitySlug: string,
+    entitySlug: string | undefined,
     entityUsername: string,
   ): Promise<void> {
     await this.db.putAuditEntry({
@@ -434,42 +577,133 @@ export class RegistryService implements Registry {
       action,
       entityType,
       entityId,
-      entitySlug,
+      ...(entitySlug !== undefined ? { entitySlug } : {}),
       entityUsername,
       createdAt: now(),
     })
   }
 
+  // ─── Workspace scope helpers ───────────────────────────────────────────────
+
+  /** An asset is readable in `ctx` when global, or owned by the active workspace. */
+  protected accessible(asset: Agent | Skill, ctx?: WorkspaceContext): boolean {
+    return assetScopeOf(asset) === 'global' || ctx?.workspaceId === asset.workspaceId
+  }
+
+  protected async requireWorkspace(id: string): Promise<Workspace> {
+    const ws = await this.db.getWorkspaceById(id)
+    if (!ws) throw new RegistryError('WORKSPACE_NOT_FOUND', 'Workspace not found.')
+    return ws
+  }
+
+  /**
+   * Resolves the destination scope for a create: an explicit scope/workspaceId
+   * in the input wins (validated), then the active workspace context, else
+   * global. A context naming another workspace than an explicit destination
+   * is refused without leaking which workspaces exist.
+   */
+  protected async resolveCreateDestination(
+    input: { scope?: AssetScope | undefined; workspaceId?: string | undefined },
+    ctx?: WorkspaceContext,
+  ): Promise<{ scope: AssetScope; workspaceId?: string }> {
+    if (input.scope !== undefined && input.scope !== 'global' && input.scope !== 'workspace') {
+      throw new RegistryError('INVALID_SCOPE', `Invalid scope "${String(input.scope)}". Use "global" or "workspace".`)
+    }
+    if (input.scope === 'global' && input.workspaceId) {
+      throw new RegistryError('INVALID_SCOPE', 'Global assets cannot belong to a workspace.')
+    }
+    if (input.workspaceId && ctx?.workspaceId && input.workspaceId !== ctx.workspaceId) {
+      throw new RegistryError('WORKSPACE_NOT_FOUND', 'Workspace not found.')
+    }
+    if (input.scope === 'global') return { scope: 'global' }
+    const workspaceId = input.workspaceId ?? (input.scope === 'workspace' ? ctx?.workspaceId : ctx?.workspaceId)
+    if (input.scope === 'workspace' && !workspaceId) {
+      throw new RegistryError('INVALID_WORKSPACE', 'A workspace-scoped asset requires a workspaceId.')
+    }
+    if (workspaceId) {
+      await this.requireWorkspace(workspaceId)
+      return { scope: 'workspace', workspaceId }
+    }
+    return { scope: 'global' }
+  }
+
+  /** Resolves a clone destination: explicit workspace, else (for workspace sources) their own, else the active workspace. */
+  protected async resolveCloneDestination(
+    source: Agent | Skill,
+    destination: CloneDestination,
+    ctx?: WorkspaceContext,
+  ): Promise<string> {
+    if (destination.workspaceId) {
+      if (assetScopeOf(source) === 'workspace' && destination.workspaceId !== source.workspaceId) {
+        throw new RegistryError('INVALID_SCOPE', 'A workspace asset can only be duplicated within its own workspace.')
+      }
+      if (ctx?.workspaceId && destination.workspaceId !== ctx.workspaceId) {
+        throw new RegistryError('WORKSPACE_NOT_FOUND', 'Workspace not found.')
+      }
+      await this.requireWorkspace(destination.workspaceId)
+      return destination.workspaceId
+    }
+    if (assetScopeOf(source) === 'workspace') return source.workspaceId!
+    if (ctx?.workspaceId) {
+      await this.requireWorkspace(ctx.workspaceId)
+      return ctx.workspaceId
+    }
+    throw new RegistryError('INVALID_WORKSPACE', 'Cloning a global asset requires a destination workspaceId.')
+  }
+
+  /** Content patches never move an asset between scopes. */
+  protected checkPatchScope(
+    current: Agent | Skill,
+    patch: { scope?: AssetScope | undefined; workspaceId?: string | undefined },
+  ): void {
+    if (patch.scope === undefined && patch.workspaceId === undefined) return
+    const nextScope = patch.scope ?? assetScopeOf(current)
+    const nextWorkspaceId = patch.workspaceId ?? (nextScope === 'workspace' ? current.workspaceId : undefined)
+    if (nextScope !== assetScopeOf(current) || nextWorkspaceId !== current.workspaceId) {
+      throw new RegistryError('INVALID_SCOPE', 'An asset cannot move between the global library and a workspace; clone it instead.')
+    }
+  }
+
+  /** Exact-workspace listings are only served inside that workspace's context. */
+  protected exactWorkspaceAllowed(workspaceId: string, ctx?: WorkspaceContext): boolean {
+    return ctx?.workspaceId === workspaceId
+  }
+
   // Agents ──────────────────────────────────────────────────────────────────
 
-  async listAgents(filter: AgentListFilter = {}): Promise<Agent[]> {
-    return (await this.db.listAgents(filter)).map((a) => withUnifiedSkills(clone(a)))
+  async listAgents(filter: AgentListFilter = {}, ctx?: WorkspaceContext): Promise<Agent[]> {
+    if (filter.workspaceId && !this.exactWorkspaceAllowed(filter.workspaceId, ctx)) return []
+    const activeWorkspaceId = filter.activeWorkspaceId ?? ctx?.workspaceId
+    return (await this.db.listAgents({ ...filter, activeWorkspaceId })).map((a) => withUnifiedSkills(clone(a)))
   }
 
-  async getAgentById(id: string): Promise<Agent | undefined> {
+  async getAgentById(id: string, ctx?: WorkspaceContext): Promise<Agent | undefined> {
     const agent = await this.db.getAgentById(id)
-    return agent ? withUnifiedSkills(clone(agent)) : undefined
+    if (!agent || !this.accessible(agent, ctx)) return undefined
+    return withUnifiedSkills(clone(agent))
   }
 
-  async getAgentBySlug(username: string, slug: string): Promise<Agent | undefined> {
-    const owned = await this.db.listAgents({ username })
+  async getAgentBySlug(username: string, slug: string, ctx?: WorkspaceContext): Promise<Agent | undefined> {
+    const owned = await this.db.listAgents({ username, activeWorkspaceId: ctx?.workspaceId })
     const agent = owned.find((a) => a.slug === slug)
     return agent ? withUnifiedSkills(clone(agent)) : undefined
   }
 
-  async createAgent(username: string, input: CreateAgentInput): Promise<Agent> {
+  async createAgent(username: string, input: CreateAgentInput, ctx?: WorkspaceContext): Promise<Agent> {
+    const destination = await this.resolveCreateDestination(input, ctx)
     const ts = now()
     const slug = uniqueSlugFrom(await this.db.listCreatorAgentSlugs(username), slugify(input.name))
-    const agent = buildCreatedAgent(username, input, slug, randomUUID(), ts)
+    const agent = buildCreatedAgent(username, input, slug, randomUUID(), ts, destination)
     await this.db.putAgent(agent)
     await this.db.putAgentRevision(agentSnapshot(agent, username, ts))
     await this.recordAudit(username, 'agent.create', 'agent', agent.id, agent.slug, agent.username)
     return clone(agent)
   }
 
-  async updateAgent(id: string, username: string, patch: Partial<CreateAgentInput>): Promise<Agent | null> {
+  async updateAgent(id: string, username: string, patch: Partial<CreateAgentInput>, ctx?: WorkspaceContext): Promise<Agent | null> {
     const agent = await this.db.getAgentById(id)
-    if (!agent) return null
+    if (!agent || !this.accessible(agent, ctx)) return null
+    this.checkPatchScope(agent, patch)
     const resolvedSlug = patch.name && patch.name !== agent.name
       ? uniqueSlugFrom(await this.db.listCreatorAgentSlugs(agent.username), slugify(patch.name), agent.id)
       : undefined
@@ -479,15 +713,44 @@ export class RegistryService implements Registry {
       await this.db.putAgentRevision(agentSnapshot(updated, username, updated.updatedAt))
     }
     await this.recordAudit(username, 'agent.update', 'agent', updated.id, updated.slug, updated.username)
-    return clone(updated)
+    return withUnifiedSkills(clone(updated))
   }
 
-  async deleteAgent(id: string, username: string): Promise<boolean> {
+  async deleteAgent(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean> {
     const agent = await this.db.getAgentById(id)
-    if (!agent) return false
+    if (!agent || !this.accessible(agent, ctx)) return false
     await this.db.deleteAgentCascade(id, agent.username)
     await this.recordAudit(username, 'agent.delete', 'agent', agent.id, agent.slug, agent.username)
     return true
+  }
+
+  async cloneAgent(sourceId: string, username: string, destination: CloneDestination = {}, ctx?: WorkspaceContext): Promise<Agent | null> {
+    const source = await this.db.getAgentById(sourceId)
+    if (!source || !this.accessible(source, ctx)) return null
+    const workspaceId = await this.resolveCloneDestination(source, destination, ctx)
+    const ts = now()
+    const name = destination.name?.trim() ? destination.name.trim() : source.name
+    const slug = uniqueSlugFrom(await this.db.listCreatorAgentSlugs(username), slugify(name))
+    const copy = withUnifiedSkills(clone(source))
+    const agent: Agent = {
+      ...copy,
+      id: randomUUID(),
+      slug,
+      username,
+      name,
+      scope: 'workspace',
+      workspaceId,
+      sourceAssetId: source.id,
+      sourceVersion: source.revision ?? 1,
+      clonedAt: ts,
+      revision: 1,
+      createdAt: ts,
+      updatedAt: ts,
+    }
+    await this.db.putAgent(agent)
+    await this.db.putAgentRevision(agentSnapshot(agent, username, ts))
+    await this.recordAudit(username, 'agent.clone', 'agent', agent.id, agent.slug, agent.username)
+    return clone(agent)
   }
 
   async listAgentRevisions(agentId: string): Promise<AgentRevision[]> {
@@ -495,19 +758,19 @@ export class RegistryService implements Registry {
     return clone(revisions).sort((a, b) => a.revision - b.revision)
   }
 
-  async getAgentRevisionById(id: string, revision: RevisionRef): Promise<Agent | undefined> {
+  async getAgentRevisionById(id: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Agent | undefined> {
     const agent = await this.db.getAgentById(id)
-    if (!agent) return undefined
+    if (!agent || !this.accessible(agent, ctx)) return undefined
     const current = withUnifiedSkills(clone(agent))
     if (revision === 'latest') return current
     const snap = (await this.db.listAgentRevisions(id)).find((r) => r.revision === revision)
     return snap ? agentFromRevision(current, clone(snap)) : undefined
   }
 
-  async getAgentAtRevision(username: string, slug: string, revision: RevisionRef): Promise<Agent | undefined> {
-    const owned = await this.db.listAgents({ username })
+  async getAgentAtRevision(username: string, slug: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Agent | undefined> {
+    const owned = await this.db.listAgents({ username, activeWorkspaceId: ctx?.workspaceId })
     const current = owned.find((a) => a.slug === slug)
-    if (current) return this.getAgentRevisionById(current.id, revision)
+    if (current) return this.getAgentRevisionById(current.id, revision, ctx)
     // A numbered ref under a slug the agent carried at that revision (before
     // a rename) still resolves; 'latest' only resolves under the live slug.
     if (revision === 'latest') return undefined
@@ -521,34 +784,39 @@ export class RegistryService implements Registry {
 
   // Skills ──────────────────────────────────────────────────────────────────
 
-  async listSkills(filter: SkillListFilter = {}): Promise<Skill[]> {
-    return (await this.db.listSkills(filter)).map((s) => clone(s))
+  async listSkills(filter: SkillListFilter = {}, ctx?: WorkspaceContext): Promise<Skill[]> {
+    if (filter.workspaceId && !this.exactWorkspaceAllowed(filter.workspaceId, ctx)) return []
+    const activeWorkspaceId = filter.activeWorkspaceId ?? ctx?.workspaceId
+    return (await this.db.listSkills({ ...filter, activeWorkspaceId })).map((s) => withScope(s))
   }
 
-  async getSkillById(id: string): Promise<Skill | undefined> {
+  async getSkillById(id: string, ctx?: WorkspaceContext): Promise<Skill | undefined> {
     const skill = await this.db.getSkillById(id)
-    return skill ? clone(skill) : undefined
+    if (!skill || !this.accessible(skill, ctx)) return undefined
+    return withScope(skill)
   }
 
-  async getSkillBySlug(username: string, slug: string): Promise<Skill | undefined> {
-    const owned = await this.db.listSkills({ username })
+  async getSkillBySlug(username: string, slug: string, ctx?: WorkspaceContext): Promise<Skill | undefined> {
+    const owned = await this.db.listSkills({ username, activeWorkspaceId: ctx?.workspaceId })
     const skill = owned.find((s) => s.slug === slug)
-    return skill ? clone(skill) : undefined
+    return skill ? withScope(skill) : undefined
   }
 
-  async createSkill(username: string, input: CreateSkillInput): Promise<Skill> {
+  async createSkill(username: string, input: CreateSkillInput, ctx?: WorkspaceContext): Promise<Skill> {
+    const destination = await this.resolveCreateDestination(input, ctx)
     const ts = now()
     const slug = uniqueSlugFrom(await this.db.listCreatorSkillSlugs(username), slugify(input.name))
-    const skill = buildCreatedSkill(username, input, slug, randomUUID(), ts)
+    const skill = buildCreatedSkill(username, input, slug, randomUUID(), ts, destination)
     await this.db.putSkill(skill)
     await this.db.putSkillRevision(skillSnapshot(skill, username, ts))
     await this.recordAudit(username, 'skill.create', 'skill', skill.id, skill.slug, skill.username)
     return clone(skill)
   }
 
-  async updateSkill(id: string, username: string, patch: Partial<CreateSkillInput>): Promise<Skill | null> {
+  async updateSkill(id: string, username: string, patch: Partial<CreateSkillInput>, ctx?: WorkspaceContext): Promise<Skill | null> {
     const skill = await this.db.getSkillById(id)
-    if (!skill) return null
+    if (!skill || !this.accessible(skill, ctx)) return null
+    this.checkPatchScope(skill, patch)
     const resolvedSlug = patch.name && patch.name !== skill.name
       ? uniqueSlugFrom(await this.db.listCreatorSkillSlugs(skill.username), slugify(patch.name), skill.id)
       : undefined
@@ -558,15 +826,43 @@ export class RegistryService implements Registry {
       await this.db.putSkillRevision(skillSnapshot(updated, username, updated.updatedAt))
     }
     await this.recordAudit(username, 'skill.update', 'skill', updated.id, updated.slug, updated.username)
-    return clone(updated)
+    return withScope(updated)
   }
 
-  async deleteSkill(id: string, username: string): Promise<boolean> {
+  async deleteSkill(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean> {
     const skill = await this.db.getSkillById(id)
-    if (!skill) return false
+    if (!skill || !this.accessible(skill, ctx)) return false
     await this.db.deleteSkillCascade(id, skill.username)
     await this.recordAudit(username, 'skill.delete', 'skill', skill.id, skill.slug, skill.username)
     return true
+  }
+
+  async cloneSkill(sourceId: string, username: string, destination: CloneDestination = {}, ctx?: WorkspaceContext): Promise<Skill | null> {
+    const source = await this.db.getSkillById(sourceId)
+    if (!source || !this.accessible(source, ctx)) return null
+    const workspaceId = await this.resolveCloneDestination(source, destination, ctx)
+    const ts = now()
+    const name = destination.name?.trim() ? destination.name.trim() : source.name
+    const slug = uniqueSlugFrom(await this.db.listCreatorSkillSlugs(username), slugify(name))
+    const skill: Skill = {
+      ...withScope(source),
+      id: randomUUID(),
+      slug,
+      username,
+      name,
+      scope: 'workspace',
+      workspaceId,
+      sourceAssetId: source.id,
+      sourceVersion: source.revision ?? 1,
+      clonedAt: ts,
+      revision: 1,
+      createdAt: ts,
+      updatedAt: ts,
+    }
+    await this.db.putSkill(skill)
+    await this.db.putSkillRevision(skillSnapshot(skill, username, ts))
+    await this.recordAudit(username, 'skill.clone', 'skill', skill.id, skill.slug, skill.username)
+    return clone(skill)
   }
 
   async listSkillRevisions(skillId: string): Promise<SkillRevision[]> {
@@ -574,19 +870,19 @@ export class RegistryService implements Registry {
     return clone(revisions).sort((a, b) => a.revision - b.revision)
   }
 
-  async getSkillRevisionById(id: string, revision: RevisionRef): Promise<Skill | undefined> {
+  async getSkillRevisionById(id: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Skill | undefined> {
     const skill = await this.db.getSkillById(id)
-    if (!skill) return undefined
-    const current = clone(skill)
+    if (!skill || !this.accessible(skill, ctx)) return undefined
+    const current = withScope(skill)
     if (revision === 'latest') return current
     const snap = (await this.db.listSkillRevisions(id)).find((r) => r.revision === revision)
     return snap ? skillFromRevision(current, clone(snap)) : undefined
   }
 
-  async getSkillAtRevision(username: string, slug: string, revision: RevisionRef): Promise<Skill | undefined> {
-    const owned = await this.db.listSkills({ username })
+  async getSkillAtRevision(username: string, slug: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Skill | undefined> {
+    const owned = await this.db.listSkills({ username, activeWorkspaceId: ctx?.workspaceId })
     const current = owned.find((s) => s.slug === slug)
-    if (current) return this.getSkillRevisionById(current.id, revision)
+    if (current) return this.getSkillRevisionById(current.id, revision, ctx)
     // Historical-slug numbered refs resolve the same way as for agents.
     if (revision === 'latest') return undefined
     for (const candidate of owned) {
@@ -595,6 +891,173 @@ export class RegistryService implements Registry {
       if (snap) return skillFromRevision(clone(candidate), clone(snap))
     }
     return undefined
+  }
+
+  // Workspaces ──────────────────────────────────────────────────────────────
+
+  async createWorkspace(username: string, input: CreateWorkspaceInput): Promise<Workspace> {
+    const name = input.name?.trim() ?? ''
+    if (!name) throw new RegistryError('INVALID_WORKSPACE', 'Workspace name is required.')
+    const ts = now()
+    const workspace: Workspace = {
+      id: randomUUID(),
+      name,
+      ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+      ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
+      ...(input.icon?.trim() ? { icon: input.icon.trim() } : {}),
+      username,
+      createdAt: ts,
+      updatedAt: ts,
+    }
+    await this.db.putWorkspace(workspace)
+    await this.recordAudit(username, 'workspace.create', 'workspace', workspace.id, undefined, workspace.username)
+    return clone(workspace)
+  }
+
+  async getWorkspaceById(id: string): Promise<Workspace | undefined> {
+    const ws = await this.db.getWorkspaceById(id)
+    return ws ? clone(ws) : undefined
+  }
+
+  async listWorkspaces(): Promise<Workspace[]> {
+    const all = await this.db.listWorkspaces()
+    return clone(all).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  async updateWorkspace(id: string, username: string, patch: UpdateWorkspaceInput): Promise<Workspace | null> {
+    const ws = await this.db.getWorkspaceById(id)
+    if (!ws) return null
+    const updated: Workspace = {
+      ...ws,
+      ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
+      ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+      updatedAt: now(),
+    }
+    if (!updated.name) throw new RegistryError('INVALID_WORKSPACE', 'Workspace name is required.')
+    await this.db.putWorkspace(updated)
+    await this.recordAudit(username, 'workspace.update', 'workspace', updated.id, undefined, updated.username)
+    return clone(updated)
+  }
+
+  async deleteWorkspace(id: string, username: string, opts: DeleteWorkspaceOptions = {}): Promise<{ deleted: true; agents: number; skills: number; knowledgeDocuments: number } | null> {
+    const ws = await this.db.getWorkspaceById(id)
+    if (!ws) return null
+    if (!opts.confirm) {
+      throw new RegistryError('CONFIRMATION_REQUIRED', 'Deleting a workspace requires explicit confirmation (confirm: true).')
+    }
+    const workspaceAgents = await this.db.listAgents({ workspaceId: id })
+    const workspaceSkills = await this.db.listSkills({ workspaceId: id })
+    const knowledgeDocuments = await this.db.listKnowledgeDocuments(id)
+    const counts = {
+      agents: workspaceAgents.length,
+      skills: workspaceSkills.length,
+      knowledgeDocuments: knowledgeDocuments.length,
+    }
+    if ((counts.agents > 0 || counts.skills > 0 || counts.knowledgeDocuments > 0) && !opts.cascade) {
+      throw new RegistryError(
+        'WORKSPACE_NOT_EMPTY',
+        `Workspace still holds ${counts.agents} persona(s), ${counts.skills} skill(s) and ${counts.knowledgeDocuments} knowledge document(s). Delete them with cascade: true, or move them first. Assets are never promoted to global.`,
+      )
+    }
+    for (const agent of workspaceAgents) {
+      await this.db.deleteAgentCascade(agent.id, agent.username)
+      await this.recordAudit(username, 'agent.delete', 'agent', agent.id, agent.slug, agent.username)
+    }
+    for (const skill of workspaceSkills) {
+      await this.db.deleteSkillCascade(skill.id, skill.username)
+      await this.recordAudit(username, 'skill.delete', 'skill', skill.id, skill.slug, skill.username)
+    }
+    for (const doc of knowledgeDocuments) {
+      await this.recordAudit(username, 'knowledge.delete', 'knowledge', doc.id, slugify(doc.title), doc.username)
+    }
+    await this.db.deleteWorkspaceCascade(id)
+    await this.recordAudit(username, 'workspace.delete', 'workspace', id, undefined, ws.username)
+    return { deleted: true, ...counts }
+  }
+
+  async getWorkspaceOverview(id: string): Promise<WorkspaceOverview | undefined> {
+    const ws = await this.db.getWorkspaceById(id)
+    if (!ws) return undefined
+    const agents = (await this.db.listAgents({ workspaceId: id })).map((a) => withUnifiedSkills(clone(a)))
+    const skills = (await this.db.listSkills({ workspaceId: id })).map((s) => withScope(s))
+    const knowledgeDocuments = clone(await this.db.listKnowledgeDocuments(id))
+    return {
+      workspace: clone(ws),
+      agents,
+      skills,
+      knowledgeDocuments,
+      counts: { agents: agents.length, skills: skills.length, knowledgeDocuments: knowledgeDocuments.length },
+    }
+  }
+
+  async getWorkspaceContext(id: string, ctx?: WorkspaceContext): Promise<WorkspaceContextResult | undefined> {
+    if (ctx?.workspaceId !== id) return undefined
+    const ws = await this.db.getWorkspaceById(id)
+    if (!ws) return undefined
+    const knowledgeDocuments = clone(await this.db.listKnowledgeDocuments(id))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    return { workspace: clone(ws), instructions: ws.instructions ?? '', knowledgeDocuments }
+  }
+
+  // Workspace knowledge ───────────────────────────────────────────────────────
+
+  async createKnowledgeDocument(username: string, workspaceId: string, input: CreateKnowledgeInput, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument> {
+    if (ctx?.workspaceId && ctx.workspaceId !== workspaceId) {
+      throw new RegistryError('WORKSPACE_NOT_FOUND', 'Workspace not found.')
+    }
+    await this.requireWorkspace(workspaceId)
+    const title = input.title?.trim() ?? ''
+    if (!title) throw new RegistryError('INVALID_WORKSPACE', 'Knowledge document title is required.')
+    const ts = now()
+    const doc: WorkspaceKnowledgeDocument = {
+      id: randomUUID(),
+      workspaceId,
+      title,
+      content: input.content ?? '',
+      username,
+      createdAt: ts,
+      updatedAt: ts,
+    }
+    await this.db.putKnowledgeDocument(doc)
+    await this.recordAudit(username, 'knowledge.create', 'knowledge', doc.id, slugify(doc.title), doc.username)
+    return clone(doc)
+  }
+
+  async listKnowledgeDocuments(workspaceId: string, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument[]> {
+    if (ctx?.workspaceId !== workspaceId) return []
+    const docs = await this.db.listKnowledgeDocuments(workspaceId)
+    return clone(docs).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }
+
+  async getKnowledgeDocumentById(id: string, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument | undefined> {
+    const doc = await this.db.getKnowledgeDocumentById(id)
+    if (!doc || ctx?.workspaceId !== doc.workspaceId) return undefined
+    return clone(doc)
+  }
+
+  async updateKnowledgeDocument(id: string, username: string, patch: UpdateKnowledgeInput, ctx?: WorkspaceContext): Promise<WorkspaceKnowledgeDocument | null> {
+    const doc = await this.db.getKnowledgeDocumentById(id)
+    if (!doc || ctx?.workspaceId !== doc.workspaceId) return null
+    const updated: WorkspaceKnowledgeDocument = {
+      ...doc,
+      ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+      ...(patch.content !== undefined ? { content: patch.content } : {}),
+      updatedAt: now(),
+    }
+    if (!updated.title) throw new RegistryError('INVALID_WORKSPACE', 'Knowledge document title is required.')
+    await this.db.putKnowledgeDocument(updated)
+    await this.recordAudit(username, 'knowledge.update', 'knowledge', updated.id, slugify(updated.title), updated.username)
+    return clone(updated)
+  }
+
+  async deleteKnowledgeDocument(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean> {
+    const doc = await this.db.getKnowledgeDocumentById(id)
+    if (!doc || ctx?.workspaceId !== doc.workspaceId) return false
+    await this.db.deleteKnowledgeDocument(id, doc.workspaceId)
+    await this.recordAudit(username, 'knowledge.delete', 'knowledge', doc.id, slugify(doc.title), doc.username)
+    return true
   }
 
   // Audit log ───────────────────────────────────────────────────────────────
@@ -621,6 +1084,8 @@ class MemoryPersistence implements RegistryPersistence {
   private agentRevisions = new Map<string, AgentRevision[]>()
   private skillRevisions = new Map<string, SkillRevision[]>()
   private auditEntries: AuditLogEntry[] = []
+  private workspaces = new Map<string, Workspace>()
+  private knowledge = new Map<string, WorkspaceKnowledgeDocument>()
 
   async listAgents(filter: AgentListFilter): Promise<Agent[]> {
     return filterAgents([...this.agents.values()], filter)
@@ -695,6 +1160,45 @@ class MemoryPersistence implements RegistryPersistence {
 
   async listAuditEntries(): Promise<AuditLogEntry[]> {
     return clone(this.auditEntries)
+  }
+
+  async listWorkspaces(): Promise<Workspace[]> {
+    return [...this.workspaces.values()].map((w) => clone(w))
+  }
+
+  async getWorkspaceById(id: string): Promise<Workspace | undefined> {
+    const ws = this.workspaces.get(id)
+    return ws ? clone(ws) : undefined
+  }
+
+  async putWorkspace(workspace: Workspace): Promise<void> {
+    this.workspaces.set(workspace.id, clone(workspace))
+  }
+
+  async deleteWorkspaceCascade(id: string): Promise<void> {
+    this.workspaces.delete(id)
+    for (const [docId, doc] of [...this.knowledge.entries()]) {
+      if (doc.workspaceId === id) this.knowledge.delete(docId)
+    }
+  }
+
+  async listKnowledgeDocuments(workspaceId: string): Promise<WorkspaceKnowledgeDocument[]> {
+    return [...this.knowledge.values()]
+      .filter((d) => d.workspaceId === workspaceId)
+      .map((d) => clone(d))
+  }
+
+  async getKnowledgeDocumentById(id: string): Promise<WorkspaceKnowledgeDocument | undefined> {
+    const doc = this.knowledge.get(id)
+    return doc ? clone(doc) : undefined
+  }
+
+  async putKnowledgeDocument(doc: WorkspaceKnowledgeDocument): Promise<void> {
+    this.knowledge.set(doc.id, clone(doc))
+  }
+
+  async deleteKnowledgeDocument(id: string): Promise<void> {
+    this.knowledge.delete(id)
   }
 }
 

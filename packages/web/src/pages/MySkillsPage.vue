@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '@/api/client.js'
+import { fetchWorkspaces, scopeLabel, workspaceNameMap } from '@/lib/workspace.js'
 import type { Skill } from '@agenthub/shared'
 
 type SortMode = 'updated' | 'name' | 'created'
@@ -9,6 +10,7 @@ type SortMode = 'updated' | 'name' | 'created'
 const skills = ref<Skill[]>([])
 const loading = ref(true)
 const error = ref('')
+const workspaceNames = ref<Map<string, string>>(new Map())
 
 const search = ref('')
 const sortMode = ref<SortMode>('updated')
@@ -94,7 +96,10 @@ function formatDate(value: string): string {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-onMounted(load)
+onMounted(async () => {
+  workspaceNames.value = workspaceNameMap(await fetchWorkspaces())
+  await load()
+})
 </script>
 
 <template>
@@ -168,6 +173,7 @@ onMounted(load)
               </div>
               <p class="mt-1 max-w-prose text-sm text-muted-foreground line-clamp-2">{{ skill.description }}</p>
               <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <span data-testid="scope-label" class="rounded-full border border-border px-1.5 py-0.5 font-medium text-foreground">{{ scopeLabel(skill, workspaceNames) }}</span>
                 <span v-if="skill.username">@{{ skill.username }}</span>
                 <span v-if="skill.licence" class="font-mono">{{ skill.licence }}</span>
                 <span v-if="skill.revision !== undefined" class="font-mono">rev {{ skill.revision }}</span>

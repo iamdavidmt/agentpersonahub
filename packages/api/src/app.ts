@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createAgentRoutes } from './handlers/agents.js'
 import { createSkillRoutes } from './handlers/skills.js'
+import { createWorkspaceRoutes } from './handlers/workspaces.js'
 import { createAuditRoutes } from './handlers/audit.js'
 import { llmsText } from './handlers/llms.js'
 import { identityMiddleware } from './middleware/identity.js'
@@ -49,11 +50,13 @@ export function createApp(deps: AppDeps = {}): Hono {
       storage: resolveStorageKind(),
       mcp: '/mcp',
       usernameHeader: 'x-username',
+      workspaceHeader: 'x-workspace-id',
       endpoints: {
         health: '/health',
         version: '/version',
         agents: '/agents',
         skills: '/skills',
+        workspaces: '/workspaces',
         audit: '/audit',
       },
     }),
@@ -78,6 +81,7 @@ export function createApp(deps: AppDeps = {}): Hono {
 
   api.route('/agents', createAgentRoutes(registry))
   api.route('/skills', createSkillRoutes(registry))
+  api.route('/workspaces', createWorkspaceRoutes(registry))
   api.route('/audit', createAuditRoutes(registry))
 
   // MCP Streamable HTTP endpoint for agents/clients to connect to.

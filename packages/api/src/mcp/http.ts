@@ -1,6 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { createMcpServer } from './server.js'
-import { usernameFromHeader } from '../middleware/identity.js'
+import { usernameFromHeader, workspaceIdFromHeader } from '../middleware/identity.js'
 import type { Registry } from '../store/registry.js'
 
 /**
@@ -10,11 +10,14 @@ import type { Registry } from '../store/registry.js'
  *
  * The caller's identity is the self-declared `X-Username` header (default
  * "anonymous"); it is stamped as creator on items the caller creates and
- * recorded in the audit log for every mutation.
+ * recorded in the audit log for every mutation. The connection's active
+ * workspace is the `X-Workspace-Id` header: tool calls are confined to
+ * global assets plus that workspace's, validated server-side per call.
  */
 export async function handleMcpFetch(registry: Registry, request: Request): Promise<Response> {
   const username = usernameFromHeader(request.headers.get('x-username') ?? undefined)
-  const server = createMcpServer(registry, username)
+  const workspaceId = workspaceIdFromHeader(request.headers.get('x-workspace-id') ?? undefined)
+  const server = createMcpServer(registry, username, { workspaceId })
   // Omitting sessionIdGenerator selects stateless mode.
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,

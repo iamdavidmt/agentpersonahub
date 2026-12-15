@@ -1,14 +1,7 @@
 import { Hono } from 'hono'
 import { parseRevisionRef, RegistryError, type Registry } from '../store/registry.js'
+import { callerUsername, errorStatus, parseScopeKind, workspaceContext } from './scope.js'
 import type { LicenceId } from '@agenthub/shared'
-
-function errorStatus(code: string): number {
-  return code === 'NOT_FOUND' ? 404 : 400
-}
-
-function callerUsername(c: { get: (key: 'username') => string }): string {
-  return c.get('username') ?? 'anonymous'
-}
 
 export function createSkillRoutes(registry: Registry): Hono {
   const routes = new Hono()
@@ -19,12 +12,18 @@ export function createSkillRoutes(registry: Registry): Hono {
     const scope = c.req.query('scope')
     const username = callerUsername(c)
     const creator = c.req.query('username')
+    const scopeKind = parseScopeKind(c.req.query('scopeKind'))
+    if (scopeKind === null) {
+      return c.json({ code: 'VALIDATION_ERROR', message: 'Invalid scopeKind. Use global, workspace or available.' }, 400)
+    }
     const skills = await registry.listSkills({
       ...(scope === 'mine' ? { username } : creator ? { username: creator } : {}),
       search: c.req.query('search'),
       tag: c.req.query('tag'),
       category: c.req.query('category'),
-    })
+      ...(scopeKind ? { scopeKind } : {}),
+      ...(c.req.query('workspaceId') ? { workspaceId: c.req.query('workspaceId') } : {}),
+    }, workspaceContext(c))
     return c.json(skills)
   })
 
@@ -33,7 +32,7 @@ export function createSkillRoutes(registry: Registry): Hono {
   // Registered before /:username/:slug so "revisions" is not captured as a slug.
   routes.get('/:id/revisions', async (c) => {
     const id = c.req.param('id')!
-    const skill = await registry.getSkillById(id)
+    const skill = await registry.getSkillById(id, workspaceContext(c))
     if (!skill) {
       return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
     }
@@ -44,7 +43,7 @@ export function createSkillRoutes(registry: Registry): Hono {
   routes.get('/:username/:slug', async (c) => {
     const { username, slug } = c.req.param()
     if (!username || !slug) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
-    const skill = await registry.getSkillBySlug(username, slug)
+    const skill = await registry.getSkillBySlug(username, slug, workspaceContext(c))
     if (!skill) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
     return c.json(skill)
   })
@@ -60,7 +59,7 @@ export function createSkillRoutes(registry: Registry): Hono {
     if (!revisionRef) {
       return c.json({ code: 'VALIDATION_ERROR', message: 'Invalid revision reference.' }, 400)
     }
-    const skill = await registry.getSkillAtRevision(username, slug, revisionRef)
+    const skill = await registry.getSkillAtRevision(username, slug, revisionRef, workspaceContext(c))
     if (!skill) return c.json({ code: 'NOT_FOUND', message: 'Skill revision not found.' }, 404)
     return c.json(skill)
   })
@@ -77,14 +76,34 @@ export function createSkillRoutes(registry: Registry): Hono {
       const skill = await registry.createSkill(callerUsername(c), {
         name,
         description,
+        scope: body['scope'] as never,
+        workspaceId: typeof body['workspaceId'] === 'string' ? body['workspaceId'] : undefined,
         instructions: typeof body['instructions'] === 'string' ? body['instructions'] : undefined,
         tags: Array.isArray(body['tags']) ? (body['tags'] as string[]) : undefined,
         category: body['category'] as never,
         compatibilityNotes:
           typeof body['compatibilityNotes'] === 'string' ? body['compatibilityNotes'] : undefined,
           licence: body['licence'] as LicenceId | undefined,
-      })
+      }, workspaceContext(c))
       return c.json(skill, 201)
+    } catch (err) {
+      if (err instanceof RegistryError) {
+        return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
+      }
+      throw err
+    }
+  })
+
+  // POST /skills/:id/clone — clone into a workspace as an independent copy
+  routes.post('/:id/clone', async (c) => {
+    const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
+    try {
+      const clone = await registry.cloneSkill(c.req.param('id')!, callerUsername(c), {
+        workspaceId: typeof body['workspaceId'] === 'string' ? body['workspaceId'] : undefined,
+        name: typeof body['name'] === 'string' ? body['name'] : undefined,
+      }, workspaceContext(c))
+      if (!clone) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
+      return c.json(clone, 201)
     } catch (err) {
       if (err instanceof RegistryError) {
         return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
@@ -96,14 +115,21 @@ export function createSkillRoutes(registry: Registry): Hono {
   // PUT /skills/:id — any caller may update; the caller username is audit-logged
   routes.put('/:id', async (c) => {
     const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
-    const updated = await registry.updateSkill(c.req.param('id')!, callerUsername(c), body as never)
-    if (!updated) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
-    return c.json(updated)
+    try {
+      const updated = await registry.updateSkill(c.req.param('id')!, callerUsername(c), body as never, workspaceContext(c))
+      if (!updated) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
+      return c.json(updated)
+    } catch (err) {
+      if (err instanceof RegistryError) {
+        return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
+      }
+      throw err
+    }
   })
 
   // DELETE /skills/:id — any caller may delete; the caller username is audit-logged
   routes.delete('/:id', async (c) => {
-    const ok = await registry.deleteSkill(c.req.param('id')!, callerUsername(c))
+    const ok = await registry.deleteSkill(c.req.param('id')!, callerUsername(c), workspaceContext(c))
     if (!ok) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
     return c.json({ message: 'Skill deleted.' })
   })

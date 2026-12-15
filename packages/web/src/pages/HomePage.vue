@@ -150,6 +150,7 @@ onMounted(async () => {
             </dl>
             <div class="mt-5 flex items-center justify-between border-t border-border pt-4">
               <span class="flex gap-2">
+                <span data-testid="scope-label" class="border border-border px-2 py-1 text-xs font-medium">{{ agent.scope === 'workspace' ? 'Workspace' : 'Global' }}</span>
                 <span v-if="agent.revision !== undefined" class="border border-primary px-2 py-1 font-mono text-xs font-medium text-primary">rev {{ agent.revision }}</span>
                 <span v-if="agent.licence" class="border border-primary px-2 py-1 font-mono text-xs font-medium text-primary">{{ agent.licence }}</span>
               </span>

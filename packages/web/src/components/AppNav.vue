@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import BrandMark from '@/components/BrandMark.vue'
-import { currentUsername, setUsername } from '@/api/client.js'
+import { currentUsername, currentWorkspaceId, setUsername, setWorkspaceId } from '@/api/client.js'
+import { fetchWorkspaces } from '@/lib/workspace.js'
+import type { Workspace } from '@agenthub/shared'
 
 const usernameInput = ref(currentUsername())
+const workspaces = ref<Workspace[]>([])
+const workspaceInput = ref(currentWorkspaceId())
 
 function commitUsername(): void {
   setUsername(usernameInput.value)
@@ -13,6 +17,17 @@ function commitUsername(): void {
   // so reload to refetch with the new X-Username header.
   window.location.reload()
 }
+
+function commitWorkspace(): void {
+  setWorkspaceId(workspaceInput.value)
+  // The active workspace scopes every listing/read, so reload to refetch
+  // in the new context (same pattern as the username field).
+  window.location.reload()
+}
+
+onMounted(async () => {
+  workspaces.value = await fetchWorkspaces()
+})
 </script>
 
 <template>
@@ -30,12 +45,29 @@ function commitUsername(): void {
             <RouterLink to="/explore" class="hover:text-foreground transition-colors">Explore</RouterLink>
             <RouterLink to="/personas" class="hover:text-foreground transition-colors">Personas</RouterLink>
             <RouterLink to="/skills" class="hover:text-foreground transition-colors">Skills</RouterLink>
+            <RouterLink to="/workspaces" class="hover:text-foreground transition-colors">Workspaces</RouterLink>
             <RouterLink to="/my-personas" class="hover:text-foreground transition-colors">My Personas</RouterLink>
             <RouterLink to="/my-skills" class="hover:text-foreground transition-colors">My Skills</RouterLink>
             <RouterLink to="/integrate" class="hover:text-foreground transition-colors">Integrate</RouterLink>
             <RouterLink to="/audit" class="hover:text-foreground transition-colors">Audit log</RouterLink>
           </nav>
         </div>
+        <div class="flex shrink-0 items-center gap-2">
+        <label class="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+          <span class="hidden sm:inline">Workspace</span>
+          <select
+            v-model="workspaceInput"
+            data-testid="workspace-selector"
+            aria-label="Active workspace"
+            title="Active workspace: global assets plus this workspace's assets and context. Assets from other workspaces are not shown."
+            class="w-36 rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground"
+            @change="commitWorkspace"
+          >
+            <option value="">Global library</option>
+            <option v-for="ws in workspaces" :key="ws.id" :value="ws.id">{{ ws.name }}</option>
+          </select>
+          <RouterLink to="/workspaces" class="hidden text-sm text-muted-foreground hover:text-foreground lg:inline">Manage</RouterLink>
+        </label>
         <label class="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
           <span class="hidden sm:inline">Acting as</span>
           <input
@@ -49,6 +81,7 @@ function commitUsername(): void {
             @change="commitUsername"
           />
         </label>
+        </div>
       </div>
     </div>
   </header>
