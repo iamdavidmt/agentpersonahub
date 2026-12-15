@@ -23,7 +23,7 @@
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.15",
     "@types/node": "^26.6.12",
-    "@vitejs/plugin-vue": "^5.2.1",
+    "@vitejs/plugin-vue": "^6.1.1",
     "@vue/test-utils": "^2.4.6",
     "jsdom": "^31.3.0",
     "postcss": "^8.5.35",
