@@ -16,5 +16,9 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 - Upgraded the project to Node 26 (`.nvmrc`, Docker base images,
   `@types/node`).
+- Docker publishing: stop building and pushing the split
+  `api`/`web`/`caddy` images — only the single-container image is
+  published now. The split Dockerfiles remain for local from-source
+  compose builds.
 
 [Unreleased]: https://github.com/iamdavidmt/agentpersonahub/compare/main...HEAD

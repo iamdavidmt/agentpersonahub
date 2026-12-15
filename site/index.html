@@ -179,14 +179,18 @@
   ghcr.io/iamdavidmt/agentpersonahub:latest</code></pre>
     <p>Prefer separate containers? A multi-container
       <span class="mono">docker-compose.yml</span> stack (web, API, database,
-      Caddy proxy on the same <span class="mono">:8080</span>) is in the
-      <a href="https://github.com/iamdavidmt/agentpersonahub#advanced-the-multi-container-stack-compose-file">README</a>.</p>
+      Caddy proxy on the same <span class="mono">:8080</span>) can be built
+      from source — see the
+      <a href="https://github.com/iamdavidmt/agentpersonahub#advanced-the-multi-container-stack-compose-file">README</a>.
+      (The split api/web/caddy images themselves are no longer published.)</p>
 
     <h3>API only (lightest)</h3>
-    <p>If you only need MCP/REST for an agent, a single in-memory API
-      container is enough — no database to manage, data resets on restart:</p>
-    <pre><code>docker run -d --name agent-persona-hub-api -p 3001:3001 -e STORAGE=memory \
-  ghcr.io/iamdavidmt/agentpersonahub/api:latest</code></pre>
+    <p>If you only need MCP/REST for an agent, build just the API image
+      from source and run it with the in-memory registry — no database
+      to manage, data resets on restart:</p>
+    <pre><code>docker build -f docker/api/Dockerfile -t agentpersonahub-api:local .
+docker run -d --name agent-persona-hub-api -p 3001:3001 -e STORAGE=memory \
+  agentpersonahub-api:local</code></pre>
     <p>More options — building from source, host development, and every
       configuration variable — are in the
       <a href="https://github.com/iamdavidmt/agentpersonahub#quick-start-pulled-docker-images">README quick starts</a>.</p>
