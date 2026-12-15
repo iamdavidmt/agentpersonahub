@@ -117,6 +117,35 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Single-container image (Quick Start): the whole stack in one image
+      # published at the bare repo name — ghcr.io/<repo>:latest runs
+      # `docker run -p 8080:8080 -v persona-data:/data …` with no compose
+      # file. Same tag flavour as the split images above.
+      - name: Docker metadata (single container)
+        id: meta-single
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: |
+            latest=false
+          tags: |
+            type=sha
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+
+      - name: Build and push single-container image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/single/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta-single.outputs.tags }}
+          labels: ${{ steps.meta-single.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   release:
     name: GitHub release
     # Only on version-tag pushes, and only after the images are pushed

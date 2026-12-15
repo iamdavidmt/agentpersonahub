@@ -22,7 +22,7 @@ These instructions (llms.txt, full URL): ${llmsUrl}
 Use a host that is reachable from the machine running your agent:
 "localhost" only works when your agent runs on the same machine as this
 server. Over a home/office network use this machine's LAN address, e.g.
-http://192.168.1.42:8080/mcp (the Docker/Caddy stack; host dev servers
+http://192.168.1.42:8080/mcp (both Docker stacks; host dev servers
 use :3001 instead). When deployed, use your public https host,
 e.g. https://your-public-host/mcp. If you fetched this text through a
 non-localhost host, that host is the right one to put in your config.
@@ -46,25 +46,32 @@ haven't connected yet.
 
 There are no user accounts. You identify yourself with a self-declared
 username, sent as the \`X-Username\` header on the MCP connection (or the
-AGENTHUB_USERNAME environment variable over stdio; default "anonymous").
+AGENTPERSONAHUB_USERNAME environment variable over stdio; default "anonymous").
 Items you create are stamped with that username as creator, and every
 change you make is recorded in the audit log (GET /audit) under it. Pick a
 stable username and use it consistently — it is attribution only, not a
 credential, and it grants no permissions: anyone can read and change any
 item, with the change audit-logged under the caller's username.
 
-## First step after connecting: read the getting-started skill
+## First step after connecting: check for the getting-started skill
 
-As soon as this MCP connection is established, read the official
+A fresh instance starts empty — no personas or skills yet, apart from the
+getting-started skill below (installed at startup). Empty list results
+(\`list_agents\` / \`list_skills\` returning nothing) are expected on a new
+instance, not an error: continue, and create the first persona or skill with
+\`create_agent\` / \`create_skill\` when your task needs one.
+
+As soon as this MCP connection is established, check for the official
 getting-started skill before doing other work:
 
 - Call \`get_skill\` with username "${AGENTHUB_MCP_SKILL.username}" and slug
   "${AGENTHUB_MCP_SKILL.slug}" ("${AGENTHUB_MCP_SKILL.name}", handle
   ${AGENTHUB_MCP_SKILL.username}/${AGENTHUB_MCP_SKILL.slug}).
 - Follow its instructions for the rest of your Agent Persona Hub work.
-- If get_skill reports the skill is not found (an older server without the
-  seeded skill), continue with these llms.txt instructions directly — they
-  summarise the same rules. Everything below still applies.
+- If get_skill reports the skill is not found (for example an older server,
+  or a fresh instance whose skill was removed), do not stop or retry:
+  continue with these llms.txt instructions directly — they summarise the
+  same rules. Everything below still applies.
 
 ## Workflow
 

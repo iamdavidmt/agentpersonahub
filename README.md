@@ -25,11 +25,36 @@ distributing AI personas and reusable skills.
 Screenshots use mock data (three personas and three skills created
 through the REST API against an empty in-memory registry).
 
-## Quick start: pulled Docker images
+## Quick start: a single Docker container
 
-No clone, no build, no Node — pull the published images and run the
-whole stack. Save this as `docker-compose.yml` anywhere and run
-`docker compose up -d`:
+No clone, no build, no Node — one published image runs the whole stack:
+the web UI (served by the API itself), the REST API, MCP, and DynamoDB
+Local internal to the container, persisting to the `/data` volume:
+
+```sh
+docker run -d \
+  --name agent-persona-hub \
+  -p 8080:8080 \
+  -v persona-data:/data \
+  ghcr.io/iamdavidmt/agentpersonahub:latest
+```
+
+Then open <http://localhost:8080> (web UI; REST under `/api`), check
+<http://localhost:8080/health> (also at `/api/health`), and point your
+agent at the MCP endpoint <http://localhost:8080/mcp> — or give it
+<http://localhost:8080/llms.txt> for full connection instructions. Data
+persists in the `persona-data` volume across container restarts and
+recreation (delete the volume to wipe it; the first start creates the
+table and installs only the bootstrap getting-started skill, otherwise
+starting empty). The web UI calls the API same-origin, so it also works
+when opened from another machine via this host's LAN IP/hostname on
+`:8080` — no rebuild with a host-specific API URL is needed.
+
+### Advanced: the multi-container stack (compose file)
+
+Prefer separate containers (or Docker Compose)? Save this as
+`docker-compose.yml` anywhere and run `docker compose up -d` — the same
+URLs as above, with Caddy as the single published entry point:
 
 ```yaml
 services:
@@ -75,18 +100,18 @@ the same origin by the Caddy proxy), check
 your agent at the MCP endpoint <http://localhost:8080/mcp> — or give it
 <http://localhost:8080/llms.txt> for full connection instructions. Data
 persists in the `dynamodb-data` volume (`docker compose down -v` wipes
-it; the app starts empty the first time). The prebuilt web image calls
-the API same-origin (built with `VITE_API_URL=/api`, proxied by Caddy to
-the api service), so the UI also works when opened from another machine
-via this host's LAN IP/hostname on `:8080` — no rebuild with a
-host-specific API URL is needed.
+it; the app starts empty the first time, apart from the bootstrap skill).
+The prebuilt web image calls the API same-origin (built with
+`VITE_API_URL=/api`, proxied by Caddy to the api service), so the UI also
+works when opened from another machine via this host's LAN IP/hostname
+on `:8080` — no rebuild with a host-specific API URL is needed.
 
 **Lightest option (agents/MCP only, no web UI):** a single API
 container with the in-memory registry — nothing else to run, data
 resets on restart:
 
 ```sh
-docker run -d --name agenthub-api -p 3001:3001 -e STORAGE=memory \
+docker run -d --name agent-persona-hub-api -p 3001:3001 -e STORAGE=memory \
   ghcr.io/iamdavidmt/agentpersonahub/api:latest
 # MCP: http://localhost:3001/mcp   Instructions: http://localhost:3001/llms.txt
 ```
@@ -107,21 +132,32 @@ pnpm start     # docker compose up --build (the whole stack)
 Equivalently, by hand: `docker compose up --build`. Stop with Ctrl+C, or
 `docker compose down` in detached mode.
 
-All the services live in the root `docker-compose.yml` (Dockerfiles in
+To build the single-container image from source instead (web UI served
+by the API itself, DynamoDB Local inside the container on `/data`):
+
+```sh
+docker build -f docker/single/Dockerfile -t agentpersonahub:local .
+docker run -d --name agent-persona-hub -p 8080:8080 \
+  -v persona-data:/data agentpersonahub:local
+```
+
+The compose services live in the root `docker-compose.yml` (Dockerfiles in
 `docker/api/`, `docker/web/` and `docker/caddy/`; only Caddy publishes a host port — `:8080` — while web
 `:5173` and api `:3001` stay on the internal Docker network. The web
 bundle is built with `VITE_API_URL=/api`, so the browser calls the API
 same-origin via Caddy, which strips the `/api` prefix before proxying to
 the API's root-mounted routes). Data persists in the `dynamodb-data` volume. On
 first start the API creates the `agenthub` table (single-table schema in
-`packages/api/src/db/keys.ts`) and starts **empty** — no personas or
-skills are seeded; restarts reuse existing data. To wipe everything:
+`packages/api/src/db/keys.ts`) and starts **empty** of personas and demo
+skills — only the bootstrap getting-started skill is installed;
+restarts reuse existing data. To wipe everything:
 delete the table (or `docker compose down -v`) and restart.
 
 Prefer the hot-reloading host dev servers? Start only the database with
 `docker compose up -d dynamodb`, then `pnpm dev` on the host.
 
-The full Docker stack gives you (single published port, via Caddy):
+Both Docker setups (single container, or the compose stack via Caddy)
+give you the same published port and paths:
 
 | Service | URL |
 |---|---|
@@ -132,7 +168,7 @@ The full Docker stack gives you (single published port, via Caddy):
 
 The REST/API paths in the tables below are relative to the API root
 (`/agents`, `/mcp`, …): under Docker prefix them with `/api` (or use the
-root `/mcp`, `/health`, `/llms.txt` aliases Caddy also proxies). Host dev
+root `/mcp`, `/health`, `/llms.txt` aliases both Docker setups also serve). Host dev
 (`pnpm dev`, no Caddy/Docker) is unchanged: web UI on
 http://localhost:5173, API/MCP directly on http://localhost:3001
 (e.g. http://localhost:3001/mcp).
@@ -152,10 +188,13 @@ Local mode specifics:
   the API exits with a hint; use `STORAGE=memory` for an empty in-memory
   registry (`store/registry.ts`) with no database at all. (Demo seed content
   exists only as a test fixture via `createSeededRegistry`; local dev starts
-  with no personas or skills.)
+  with no personas or demo skills — only the bootstrap getting-started skill
+  is installed at startup, so the handle in the setup instructions resolves
+  on a fresh instance.)
 - **No accounts — username identity.** Callers declare a username with the
-  `X-Username` header (REST and HTTP MCP; `AGENTHUB_USERNAME` env for stdio
-  MCP; default `anonymous`). The web UI sends the name from its “Acting as”
+  `X-Username` header (REST and HTTP MCP; `AGENTPERSONAHUB_USERNAME` env for
+  stdio MCP — the legacy `AGENTHUB_USERNAME` name is still accepted as a
+  fallback; default `anonymous`). The web UI sends the name from its “Acting as”
   field (stored in localStorage, default `localdev`). Items are stamped with
   their creator username and every mutation is appended to the audit log
   (`GET /audit`, web UI at `/audit`) under the caller username. It is
@@ -171,7 +210,7 @@ pnpm --filter @agenthub/api mcp:stdio  # MCP over stdio (spawned by agent harnes
 ```
 
 All configuration variables (`STORAGE`, `DYNAMODB_*`, `PORT`,
-`WEB_ORIGIN`, `AGENTHUB_USERNAME`, `RATE_LIMIT_*`, `VITE_API_URL`) are
+`WEB_ORIGIN`, `WEB_DIST_DIR`, `AGENTPERSONAHUB_USERNAME`, `RATE_LIMIT_*`, `VITE_API_URL`) are
 listed with defaults in `packages/api/.env.example` and
 `packages/web/.env.example`.
 
@@ -214,13 +253,14 @@ instructions an AI agent can follow to connect and use this MCP server.
 As its first step after connecting, llms.txt (like the MCP server's
 initialize instructions and the `get_started` prompt) tells the agent to
 read the official **Using Agent Persona Hub** skill — handle
-`agenthub/using-agent-persona-hub` — by calling
-`get_skill` with that username/slug. Note: on a fresh local instance
-that skill does **not** exist yet (local dev starts empty; the skill is
-only seeded in the demo/test fixture registry via
-`ensureAgentHubMcpSkill`/`seedRegistry`), so `get_skill` returns 404
-there and llms.txt tells the agent to continue with the llms.txt
-instructions directly as the fallback. Give your agent the **full**
+`agentpersonahub/using-agent-persona-hub` — by calling
+`get_skill` with that username/slug. Local startup installs that skill
+(`ensureAgentHubMcpSkill`) on an otherwise empty registry — a fresh
+instance has no personas or skills yet apart from it, and empty
+`list_agents`/`list_skills` results are expected, not an error. If
+`get_skill` still reports the skill not found (e.g. an older server),
+llms.txt tells the agent to continue with the llms.txt instructions
+directly as the fallback instead of stopping. Give your agent the **full**
 llms.txt URL for whichever host it
 can reach: `http://localhost:8080/llms.txt` only when the agent runs on this
 same machine (host dev servers: `http://localhost:3001/llms.txt`); over a LAN use this machine's IP (e.g.
@@ -245,7 +285,7 @@ Generic (any MCP client that supports remote Streamable HTTP servers):
 ```json
 {
   "mcpServers": {
-    "agenthub": {
+    "agent-persona-hub": {
       "url": "http://localhost:8080/mcp"
     }
   }
@@ -260,7 +300,7 @@ prefer the HTTP endpoint when the dev server is running, or set
 ```json
 {
   "mcpServers": {
-    "agenthub": {
+    "agent-persona-hub": {
       "command": "pnpm",
       "args": ["--filter", "@agenthub/api", "mcp:stdio"]
     }
@@ -367,9 +407,11 @@ packages/
             `Registry` interface (selected by `store/factory.ts`),
             identity (X-Username) + rate-limit middleware, MCP server + stdio entry
   web/      Vue 3 + Vite UI (shadcn-vue styling, Tailwind)
-docker/     Dockerfiles for the API, web and Caddy images (see
+docker/     Dockerfiles for the split API/web/Caddy images (see
             docker-compose.yml; Caddy is the reverse proxy on the single
-            published :8080 port in Docker)
+            published :8080 port there) and `single/` — the one-container
+            Quick Start image (Hono-served web UI + internal DynamoDB
+            Local on /data, no Caddy)
 docs/       Persona format, distribution spec and design system
 scripts/    start.sh — `pnpm start`, the whole stack in Docker
 .github/    CI (build/test/lint) and Docker image publishing workflows
@@ -398,15 +440,17 @@ DYNAMODB_INTEGRATION=1 DYNAMODB_ENDPOINT=http://localhost:8000 \
 ## Roadmap notes
 
 - **Deferred (deployed build):** no cloud deployment is shipped — the
-  supported run modes are Docker Compose and host dev servers. A Lambda
+  supported run modes are the single-container image, Docker Compose, and
+  host dev servers. A Lambda
   entry point exists (`packages/api/src/lambda.ts`, bundled to
   `lambda.zip` by the API build) and selects `DynamoRegistry`
   automatically in AWS; you'd provision a table with the schema in
   `packages/api/src/db/keys.ts` yourself. GitHub Actions CI and Docker
   image publishing live in `.github/workflows/`. Pushing a `v*` tag
   (e.g. `v0.1.0`) publishes version-tagged images (`:<version>`,
-  `:<major>.<minor>`) and cuts a GitHub release with auto-generated
-  notes; suffix tags like `v0.1.0-rc.1` become prereleases. There is deliberately
+  `:<major>.<minor>`) — for the split api/web/caddy images and for the
+  single-container image at the bare repo name — and cuts a GitHub release
+  with auto-generated notes; suffix tags like `v0.1.0-rc.1` become prereleases. There is deliberately
   no login system — identity is a self-declared username recorded in
   the audit log (see [SECURITY.md](SECURITY.md)).
 - **Local mode trade-off:** with Docker, data persists in DynamoDB Local's

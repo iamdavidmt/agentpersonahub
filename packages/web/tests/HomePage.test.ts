@@ -95,7 +95,11 @@ describe('HomePage', () => {
     const text = section.text()
     // The detailed steps: host, copy llms.txt instructions, skill install, verify
     expect(text).toContain('get_skill')
-    expect(text).toContain('using-agent-persona-hub')
+    expect(text).toContain('agentpersonahub/using-agent-persona-hub')
+    expect(text).not.toContain('agenthub')
+    // A fresh instance may have no skills yet; that must not dead-end the agent (#35)
+    expect(text).toContain('no skills or personas yet')
+    expect(text).toContain('not found')
     expect(text).toContain('Check connection')
     expect(text).toContain('X-Username')
     // ...and a route onward to the full integration guide

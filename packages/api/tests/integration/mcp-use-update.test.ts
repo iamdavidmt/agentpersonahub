@@ -59,7 +59,8 @@ describe('MCP get_agent / get_skill (direct reads, no forking)', () => {
     const { client } = await connectClient()
     const instructions = client.getInstructions() ?? ''
     expect(instructions).toContain('get_skill')
-    expect(instructions).toContain('agenthub')
+    expect(instructions).toContain('agentpersonahub')
+    expect(instructions).not.toContain('agenthub')
     expect(instructions).toContain('using-agent-persona-hub')
     expect(instructions).not.toContain('use_skill')
 
@@ -70,9 +71,9 @@ describe('MCP get_agent / get_skill (direct reads, no forking)', () => {
     expect(text).toContain('using-agent-persona-hub')
 
     const skill = resultJson(await client.callTool({
-      name: 'get_skill', arguments: { username: 'agenthub', slug: 'using-agent-persona-hub' },
+      name: 'get_skill', arguments: { username: 'agentpersonahub', slug: 'using-agent-persona-hub' },
     }) as ToolResult) as Skill
-    expect(skill.username).toBe('agenthub')
+    expect(skill.username).toBe('agentpersonahub')
     expect(skill.instructions).toContain('audit log')
     expect(skill.instructions).not.toContain('use_skill')
   })

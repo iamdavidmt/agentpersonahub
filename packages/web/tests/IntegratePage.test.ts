@@ -47,6 +47,9 @@ describe('IntegratePage', () => {
     expect(copied).toContain('follow its instructions')
     // The copied setup tells the agent to install the bootstrap skill on connect
     expect(copied).toContain('get_skill')
-    expect(copied).toContain('agenthub/using-agent-persona-hub')
+    expect(copied).toContain('agentpersonahub/using-agent-persona-hub')
+    expect(copied).not.toContain('agenthub')
+    // ...but accounts for instances with no skills yet (#35)
+    expect(copied).toContain('not found')
   })
 })

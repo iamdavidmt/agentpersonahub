@@ -35,7 +35,8 @@ async function copyInstructions(): Promise<void> {
     await navigator.clipboard.writeText(
       `Visit this page ${llmsUrl.value} and follow its instructions to connect to Agent Persona Hub MCP. ` +
       `Once connected, immediately call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" ` +
-      `to read the "${AGENTHUB_MCP_SKILL.name}" getting-started skill (${AGENTHUB_MCP_SKILL_HANDLE}) before using other Agent Persona Hub tools.`,
+      `to read the "${AGENTHUB_MCP_SKILL.name}" getting-started skill (${AGENTHUB_MCP_SKILL_HANDLE}) before using other Agent Persona Hub tools. ` +
+      `If get_skill reports the skill is not found, or list_agents/list_skills are empty (a fresh instance starts with no personas or skills yet apart from that skill), do not stop: continue with the llms.txt instructions directly.`,
     )
     copied.value = true
     setTimeout(() => { copied.value = false }, 2000)
@@ -90,6 +91,8 @@ async function checkConnection(): Promise<void> {
       <a :href="`/skills/${AGENTHUB_MCP_SKILL.username}/${AGENTHUB_MCP_SKILL.slug}`" class="font-medium text-primary hover:underline">{{ AGENTHUB_MCP_SKILL.name }}</a>
       skill (<span class="font-mono text-xs">{{ AGENTHUB_MCP_SKILL_HANDLE }}</span>) with
       <span class="font-mono text-xs">get_skill</span> before using other Agent Persona Hub tools.
+      A fresh instance starts with no skills or personas yet apart from that skill, so llms.txt
+      also tells the agent to continue with its instructions directly if the skill is not found.
     </p>
     <button
       type="button"

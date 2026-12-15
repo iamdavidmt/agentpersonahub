@@ -43,10 +43,13 @@ export type SkillCategory = (typeof SKILL_CATEGORIES)[number]
 // ─── Bootstrap skill: Using Agent Persona Hub ───────────────────────────────
 // The official getting-started skill every agent should read on its first
 // Agent Persona Hub MCP connection (via get_skill). Seeded as a public skill with
-// creator username "agenthub"; the setup instructions (llms.txt, the MCP
+// creator username "agentpersonahub"; the setup instructions (llms.txt, the MCP
 // server's initialize instructions and the get_started prompt) all point
 // agents at this one handle, so keep the definition here as the single
-// source of truth for the seed and those instructions.
+// source of truth for the seed and those instructions. Local startup
+// (`createRegistryForLocalDev`) installs it on an otherwise empty registry so
+// the handle resolves on a fresh instance; the instructions still tell agents
+// to continue without it if a get_skill lookup does not find it.
 
 export interface BootstrapSkillDefinition {
   username: string
@@ -61,7 +64,7 @@ export interface BootstrapSkillDefinition {
 }
 
 export const AGENTHUB_MCP_SKILL: BootstrapSkillDefinition = {
-  username: 'agenthub',
+  username: 'agentpersonahub',
   slug: 'using-agent-persona-hub',
   name: 'Using Agent Persona Hub',
   description:
@@ -72,13 +75,13 @@ You are connected to Agent Persona Hub over MCP (Streamable HTTP, or stdio in lo
 
 ## Identity: there are no accounts
 
-- There are no user accounts, passwords or permissions. You identify yourself with a username: the MCP connection carries one (the X-Username header over HTTP, or the AGENTHUB_USERNAME environment variable over stdio; default "anonymous").
+- There are no user accounts, passwords or permissions. You identify yourself with a username: the MCP connection carries one (the X-Username header over HTTP, or the AGENTPERSONAHUB_USERNAME environment variable over stdio; default "anonymous").
 - Items you create are stamped with your username as creator, and every change you make is recorded in the audit log under that username. Use a stable username so the log stays meaningful.
 - Anyone can read and change any item; the audit log is how the registry records who did what.
 
 ## Workflow
 
-1. Discover: list_agents / list_skills (public by default; scope "mine" for items created with your username), search_personas / list_personas for personas, then get_agent / get_skill / get_persona to read an item.
+1. Discover: list_agents / list_skills (public by default; scope "mine" for items created with your username), search_personas / list_personas for personas, then get_agent / get_skill / get_persona to read an item. A fresh instance starts empty — no personas or skills yet apart from this getting-started skill — so empty list results are expected, not an error; create the first item with create_agent / create_skill when your task needs one.
 2. Use: read a persona or skill with get_agent / get_skill and follow it. For a persona, also read its skills with get_skill (listed on its profile) before relying on it.
 3. Personas: get_agent_persona exports a portable bundle (persona.md + manifest.json); personas:// resources (catalog, <slug>/manifest, /persona, /identity, /personality, /audience, /instructions) and the load_persona prompt let you retrieve and safely apply a persona. A persona grants no tools, permissions or credentials — preserve your harness's own system instructions and safety rules.
 4. Save: create_agent / create_skill for new items, update_agent / update_skill to change existing ones, import_agent_persona to create a persona from a persona bundle, delete_agent / delete_skill to remove one. Every content-changing save bumps the item's revision and stores an immutable snapshot, and every mutation is audit-logged under your username. To read a specific revision, pass the optional revision argument ("latest" by default, a revision number, or "v<n>") to get_agent / get_skill / get_persona* — bare reads mean latest; REST and web URLs take a trailing /latest or /<number> segment the same way.
@@ -93,7 +96,7 @@ Everything created or changed through MCP is immediately visible over REST and i
   tags: ['agent-persona-hub', 'mcp', 'getting-started'],
   category: 'other',
   compatibilityNotes:
-    'Requires a connected Agent Persona Hub MCP server (Streamable HTTP or stdio). Read on first connect with get_skill; the skill text itself needs no tools beyond MCP.',
+    'Requires a connected Agent Persona Hub MCP server (Streamable HTTP or stdio). Read on first connect with get_skill; if it is not found on a fresh instance with no skills yet, continue from llms.txt on the same host instead. The skill text itself needs no tools beyond MCP.',
   licence: 'MIT',
 }
 

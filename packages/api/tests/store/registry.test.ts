@@ -141,7 +141,7 @@ describe('createSeededRegistry', () => {
     expect(mine.map((a) => a.name)).toContain('Local Assistant')
   })
 
-  it('seeds the bootstrap Using Agent Persona Hub skill, created by agenthub', async () => {
+  it('seeds the bootstrap Using Agent Persona Hub skill, created by agentpersonahub', async () => {
     const registry = await createSeededRegistry()
     const skill = await registry.getSkillBySlug(AGENTHUB_MCP_SKILL.username, AGENTHUB_MCP_SKILL.slug)
     expect(skill?.name).toBe(AGENTHUB_MCP_SKILL.name)
@@ -163,7 +163,7 @@ describe('createSeededRegistry', () => {
     const owned = await registry.listSkills({ username: first.username })
     expect(owned.filter((s) => s.slug === AGENTHUB_MCP_SKILL.slug)).toHaveLength(1)
   })
-  it('ensureAgentHubMcpSkill migrates the legacy using-agenthub skill in place', async () => {
+  it('ensureAgentHubMcpSkill migrates the legacy using-agenthub skill to the agentpersonahub handle', async () => {
     const registry = new InMemoryRegistry()
     const legacy = await registry.createSkill('agenthub', {
       name: 'Using AgentHub',
@@ -173,11 +173,28 @@ describe('createSeededRegistry', () => {
     expect(legacy.slug).toBe('using-agenthub')
 
     const migrated = await ensureAgentHubMcpSkill(registry)
-    expect(migrated.id).toBe(legacy.id)
+    expect(migrated.username).toBe('agentpersonahub')
     expect(migrated.slug).toBe('using-agent-persona-hub')
     expect(migrated.name).toBe('Using Agent Persona Hub')
     expect(migrated.instructions).toContain('Agent Persona Hub')
-    // No duplicate created
-    expect((await registry.listSkills({ username: 'agenthub' })).filter((s) => s.slug.includes('using-agent'))).toHaveLength(1)
+    // The legacy record is gone and the new handle holds the only bootstrap skill
+    expect(await registry.getSkillById(legacy.id)).toBeUndefined()
+    expect((await registry.listSkills({ username: 'agenthub' })).filter((s) => s.slug.includes('using-agent'))).toHaveLength(0)
+    expect((await registry.listSkills({ username: 'agentpersonahub' })).filter((s) => s.slug === 'using-agent-persona-hub')).toHaveLength(1)
+  })
+
+  it('ensureAgentHubMcpSkill migrates a bootstrap skill stored under the old agenthub username', async () => {
+    const registry = new InMemoryRegistry()
+    const legacy = await registry.createSkill('agenthub', {
+      name: 'Using Agent Persona Hub',
+      description: 'bootstrap under the old username',
+      instructions: 'old instructions',
+    })
+    expect(`${legacy.username}/${legacy.slug}`).toBe('agenthub/using-agent-persona-hub')
+
+    const migrated = await ensureAgentHubMcpSkill(registry)
+    expect(`${migrated.username}/${migrated.slug}`).toBe('agentpersonahub/using-agent-persona-hub')
+    expect(await registry.getSkillBySlug('agenthub', 'using-agent-persona-hub')).toBeUndefined()
+    expect((await registry.listSkills({})).filter((s) => s.slug === 'using-agent-persona-hub')).toHaveLength(1)
   })
 })

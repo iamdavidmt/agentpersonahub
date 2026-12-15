@@ -1,6 +1,8 @@
 # Full local stack in Docker: Caddy (:8080, the only published web/API port)
 # → web (:5173, internal only) / api/MCP (:3001, internal only) → DynamoDB
 # (:8000, published for host-side dev tools).
+# For the one-container Quick Start instead, see docker/single/Dockerfile
+# (single published image, no Caddy; same :8080 URLs).
 # Usage: `docker compose up --build` (or `pnpm start`). Data persists in the
 # dynamodb-data volume; `docker compose down -v` wipes it.
 services:

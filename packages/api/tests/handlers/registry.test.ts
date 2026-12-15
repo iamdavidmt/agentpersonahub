@@ -153,7 +153,7 @@ describe('identity + audit log', () => {
     const audit = await (await app.request('/audit?limit=500')).json() as Array<{ username: string; action: string }>
     expect(audit.length).toBeGreaterThan(0)
     expect(audit.every((e) => e.username.length > 0)).toBe(true)
-    expect(audit.some((e) => e.username === 'agenthub' && e.action === 'skill.create')).toBe(true)
+    expect(audit.some((e) => e.username === 'agentpersonahub' && e.action === 'skill.create')).toBe(true)
   })
 
   it('has no user accounts: /users/me is gone, mutations need no credentials', async () => {

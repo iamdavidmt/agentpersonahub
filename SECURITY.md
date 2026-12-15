@@ -4,7 +4,8 @@
 
 Agent Persona Hub has **no user accounts, passwords, or permissions**.
 Callers self-declare a username (`X-Username` header over REST/HTTP MCP,
-`AGENTHUB_USERNAME` over stdio MCP; default `anonymous`). That username
+`AGENTPERSONAHUB_USERNAME` over stdio MCP — the legacy `AGENTHUB_USERNAME`
+name is still accepted as a fallback; default `anonymous`). That username
 is attribution only — it is stamped on created items and written to the
 audit log — and it is **not verified**: anyone who can reach the API can
 read, change, or delete any persona or skill, under any username.

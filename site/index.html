@@ -166,51 +166,26 @@
 
   <section id="run">
     <h2>Run it</h2>
-    <p>Copy the block below into a file called <span class="mono">docker-compose.yml</span>
-      anywhere, then run <span class="mono">docker compose up -d</span>. That
-      starts all the containers from the published images — the web UI, API
-      and MCP all served by the Caddy proxy on the single published port
-      <span class="mono">:8080</span> (web, API and the database stay on the
-      internal Docker network) — with data persisted in a Docker volume.
-      No clone, no build, no Node required. Agents: this block is the whole setup.</p>
-    <pre><code>services:
-  dynamodb:
-    image: amazon/dynamodb-local:1.18.0
-    user: "0:0"
-    command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data"
-    volumes: ["dynamodb-data:/home/dynamodblocal/data"]
-    healthcheck:
-      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8000/"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-
-  api:
-    image: ghcr.io/iamdavidmt/agentpersonahub/api:latest
-    environment:
-      STORAGE: dynamo
-      DYNAMODB_ENDPOINT: http://dynamodb:8000
-      PORT: "3001"
-    depends_on:
-      dynamodb:
-        condition: service_healthy
-
-  web:
-    image: ghcr.io/iamdavidmt/agentpersonahub/web:latest
-    depends_on: [api]
-
-  caddy:
-    image: ghcr.io/iamdavidmt/agentpersonahub/caddy:latest
-    ports: ["8080:8080"]
-    depends_on: [web, api]
-
-volumes:
-  dynamodb-data:</code></pre>
+    <p>One command, one container: the published image runs the web UI, API
+      and MCP (served by the API itself on <span class="mono">:8080</span>)
+      with DynamoDB Local inside the container, persisting to the
+      <span class="mono">persona-data</span> volume. No clone, no build, no
+      Node required — and no compose file to write.
+      Agents: this block is the whole setup.</p>
+    <pre><code>docker run -d \
+  --name agent-persona-hub \
+  -p 8080:8080 \
+  -v persona-data:/data \
+  ghcr.io/iamdavidmt/agentpersonahub:latest</code></pre>
+    <p>Prefer separate containers? A multi-container
+      <span class="mono">docker-compose.yml</span> stack (web, API, database,
+      Caddy proxy on the same <span class="mono">:8080</span>) is in the
+      <a href="https://github.com/iamdavidmt/agentpersonahub#advanced-the-multi-container-stack-compose-file">README</a>.</p>
 
     <h3>API only (lightest)</h3>
     <p>If you only need MCP/REST for an agent, a single in-memory API
       container is enough — no database to manage, data resets on restart:</p>
-    <pre><code>docker run -d --name agenthub-api -p 3001:3001 -e STORAGE=memory \
+    <pre><code>docker run -d --name agent-persona-hub-api -p 3001:3001 -e STORAGE=memory \
   ghcr.io/iamdavidmt/agentpersonahub/api:latest</code></pre>
     <p>More options — building from source, host development, and every
       configuration variable — are in the
@@ -228,7 +203,7 @@ volumes:
       audit log.</p>
     <pre><code>{
   "mcpServers": {
-    "agenthub": {
+    "agent-persona-hub": {
       "url": "http://localhost:8080/mcp",
       "headers": { "X-Username": "your-username" }
     }

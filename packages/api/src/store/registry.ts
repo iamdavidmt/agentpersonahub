@@ -707,27 +707,21 @@ export class InMemoryRegistry extends RegistryService {
 // ─── Seeded registry (test/demo fixture) ─────────────────────────────────────
 // `seedRegistry` works against any Registry implementation, so the same demo
 // content can seed both the in-memory registry and DynamoDB Local in tests.
-// Local development does NOT use it: `createRegistryForLocalDev` starts empty.
+// Local development does NOT use it: `createRegistryForLocalDev` starts empty
+// apart from the bootstrap getting-started skill (ensureAgentHubMcpSkill).
 // Creator usernames are just labels on the seeded items ("alice", "localdev",
-// "agenthub") — there are no user records behind them.
+// "agentpersonahub") — there are no user records behind them.
 
 export async function ensureAgentHubMcpSkill(registry: Registry): Promise<Skill> {
   const existing = await registry.getSkillBySlug(AGENTHUB_MCP_SKILL.username, AGENTHUB_MCP_SKILL.slug)
   if (existing) return existing
-  // Pre-rebrand databases hold the same skill under the legacy slug
-  // (using-agenthub): rename that record in place instead of duplicating it.
-  const legacy = await registry.getSkillBySlug(AGENTHUB_MCP_SKILL.username, 'using-agenthub')
-  if (legacy) {
-    const renamed = await registry.updateSkill(legacy.id, AGENTHUB_MCP_SKILL.username, {
-      name: AGENTHUB_MCP_SKILL.name,
-      description: AGENTHUB_MCP_SKILL.description,
-      instructions: AGENTHUB_MCP_SKILL.instructions,
-      tags: AGENTHUB_MCP_SKILL.tags,
-      category: AGENTHUB_MCP_SKILL.category,
-      compatibilityNotes: AGENTHUB_MCP_SKILL.compatibilityNotes,
-      licence: AGENTHUB_MCP_SKILL.licence,
-    })
-    if (renamed) return renamed
+  // Older databases hold the same skill under the legacy "agenthub" creator
+  // username (with either the current or the pre-rebrand slug). A record's
+  // creator username cannot change in place, so remove the legacy record and
+  // recreate it under the current handle below.
+  for (const slug of [AGENTHUB_MCP_SKILL.slug, 'using-agenthub']) {
+    const legacy = await registry.getSkillBySlug('agenthub', slug)
+    if (legacy) await registry.deleteSkill(legacy.id, AGENTHUB_MCP_SKILL.username)
   }
   return registry.createSkill(AGENTHUB_MCP_SKILL.username, {
     name: AGENTHUB_MCP_SKILL.name,

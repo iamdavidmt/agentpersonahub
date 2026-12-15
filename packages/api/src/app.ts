@@ -1,5 +1,8 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
+import { serveStatic } from '@hono/node-server/serve-static'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { createAgentRoutes } from './handlers/agents.js'
 import { createSkillRoutes } from './handlers/skills.js'
 import { createAuditRoutes } from './handlers/audit.js'
@@ -12,22 +15,32 @@ import type { Registry } from './store/registry.js'
 
 export interface AppDeps {
   registry?: Registry
+  /**
+   * Directory holding the built web UI (packages/web/dist). When set — via
+   * this option or the WEB_DIST_DIR env var — the app mirrors the Caddy
+   * single-port stack: REST/MCP under /api, /mcp + /llms.txt + /health at
+   * the root, and the SPA (with client-side fallback) everywhere else. This
+   * is what the single-container image uses; unset keeps host-dev behaviour
+   * (API root-mounted, no web UI).
+   */
+  webDistDir?: string
 }
 
 export function createApp(deps: AppDeps = {}): Hono {
   const registry = deps.registry ?? createDefaultRegistry()
+  const webDistDir = deps.webDistDir ?? process.env['WEB_DIST_DIR']
 
-  const app = new Hono()
+  const api = new Hono()
   // Deployed builds pin CORS to the web origin(s) via WEB_ORIGIN (comma-separated);
   // local dev defaults to any origin.
   const webOrigins = process.env['WEB_ORIGIN']?.split(',').map((s) => s.trim()).filter(Boolean)
-  app.use('*', cors(webOrigins?.length ? { origin: webOrigins } : {}))
+  api.use('*', cors(webOrigins?.length ? { origin: webOrigins } : {}))
   // Resolve the caller's self-declared username (X-Username header, default
   // "anonymous") for attribution/audit, then rate-limit per caller.
-  app.use('*', identityMiddleware)
-  app.use('*', createRateLimitMiddleware())
+  api.use('*', identityMiddleware)
+  api.use('*', createRateLimitMiddleware())
 
-  app.get('/', (c) =>
+  api.get('/', (c) =>
     c.json({
       name: 'Agent Persona Hub API',
       version: '0.0.1',
@@ -43,22 +56,49 @@ export function createApp(deps: AppDeps = {}): Hono {
     }),
   )
 
-  app.get('/health', (c) => c.json({ status: 'ok' }))
+  api.get('/health', (c) => c.json({ status: 'ok' }))
 
   // Agent-readable MCP instructions (derived MCP URL from the Host header)
-  app.get('/llms.txt', (c) => {
+  api.get('/llms.txt', (c) => {
     const { origin } = new URL(c.req.url)
     return c.text(llmsText(origin), 200, {
       'Content-Type': 'text/plain; charset=utf-8',
     })
   })
 
-  app.route('/agents', createAgentRoutes(registry))
-  app.route('/skills', createSkillRoutes(registry))
-  app.route('/audit', createAuditRoutes(registry))
+  api.route('/agents', createAgentRoutes(registry))
+  api.route('/skills', createSkillRoutes(registry))
+  api.route('/audit', createAuditRoutes(registry))
 
   // MCP Streamable HTTP endpoint for agents/clients to connect to.
-  app.all('/mcp', (c) => handleMcpFetch(registry, c.req.raw))
+  api.all('/mcp', (c) => handleMcpFetch(registry, c.req.raw))
+
+  const app = new Hono()
+  if (!webDistDir) {
+    app.route('/', api)
+    return app
+  }
+
+  // Single-container mode (see docker/single): the same-origin browser
+  // calls /api/* (the web bundle is built with VITE_API_URL=/api), MCP and
+  // the public root endpoints stay at /mcp, /llms.txt, /health, and every
+  // other GET serves the SPA — mirroring docker/caddy/Caddyfile, whose
+  // /api prefix-stripping the /api mount replaces. Mounting the API only
+  // under /api is what keeps colliding paths (/skills, /audit, …) usable
+  // as both SPA routes and API routes.
+  app.route('/api', api)
+  app.all('/mcp', (c) => api.fetch(c.req.raw))
+  app.get('/llms.txt', (c) => api.fetch(c.req.raw))
+  app.get('/health', (c) => api.fetch(c.req.raw))
+  app.all('/api/*', (c) => c.json({ code: 'NOT_FOUND', message: 'Not found.' }, 404))
+
+  app.use('*', serveStatic({ root: webDistDir }))
+  // SPA fallback: client-side routes (/personas, /alice/rob/2, …) serve the
+  // app shell instead of 404ing. Non-GET methods and /api/* never reach here.
+  app.get('/*', async (c) => {
+    const index = await readFile(join(webDistDir, 'index.html'), 'utf8').catch(() => undefined)
+    return index === undefined ? c.notFound() : c.html(index)
+  })
 
   return app
 }

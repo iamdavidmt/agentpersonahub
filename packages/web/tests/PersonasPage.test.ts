@@ -155,6 +155,8 @@ describe('PersonasPage', () => {
     expect(text).toContain('another connection')
     // Setup routes through llms.txt / MCP, which installs the bootstrap skill first
     expect(text).toContain('using-agent-persona-hub')
+    expect(text).toContain('agentpersonahub')
+    expect(text).not.toContain('agenthub')
 
     // OpenCode MCP-connect choice copies dynamic MCP setup instructions
     await button.trigger('click')
@@ -164,7 +166,8 @@ describe('PersonasPage', () => {
     expect(ocMcpText).toContain('opencode mcp add agent-persona-hub --url')
     expect(ocMcpText).toContain('"servers"')
     expect(ocMcpText).toContain('get_agent')
-    expect(ocMcpText).toContain('agenthub/using-agent-persona-hub')
+    expect(ocMcpText).toContain('agentpersonahub/using-agent-persona-hub')
+    expect(ocMcpText).not.toContain('agenthub')
 
     // OpenCode dropdown choice copies the OpenCode install instructions instead
     await button.trigger('click')
