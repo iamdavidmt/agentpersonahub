@@ -54,12 +54,18 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends openjdk-17-jre-headless \
  && rm -rf /var/lib/apt/lists/*
 
+# Version baked in by the publish workflow (github tag or sha-<commit>);
+# empty for local builds, where the API falls back to the package version.
+# Deployment marker tells the web UI footer which update instructions fit.
+ARG AGENTPERSONAHUB_VERSION=
 ENV NODE_ENV=production \
     STORAGE=dynamo \
     DYNAMODB_ENDPOINT=http://127.0.0.1:8000 \
     PORT=8080 \
     WEB_DIST_DIR=/app/web-dist \
-    AGENTPERSONAHUB_DATA_DIR=/data
+    AGENTPERSONAHUB_DATA_DIR=/data \
+    AGENTPERSONAHUB_DEPLOYMENT=single \
+    AGENTPERSONAHUB_VERSION=$AGENTPERSONAHUB_VERSION
 WORKDIR /app
 
 COPY --from=builder /prod/api ./

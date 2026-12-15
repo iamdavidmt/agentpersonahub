@@ -30,6 +30,9 @@ services:
     build:
       context: .
       dockerfile: docker/api/Dockerfile
+      args:
+        # Shown in the web UI footer (issue #37); empty = package version.
+        AGENTPERSONAHUB_VERSION: ${AGENTPERSONAHUB_VERSION:-}
     environment:
       STORAGE: dynamo
       # Compose service DNS name — inside the docker network this resolves

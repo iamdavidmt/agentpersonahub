@@ -53,6 +53,8 @@ describe('MCP over Streamable HTTP', () => {
     server = await createLocalServer(await createSeededRegistry(), 0)
     const res = await fetch(`${server.url}/health`)
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ status: 'ok' })
+    const body = (await res.json()) as { status: string; version: string }
+    expect(body.status).toBe('ok')
+    expect(typeof body.version).toBe('string')
   }, 15000)
 })
