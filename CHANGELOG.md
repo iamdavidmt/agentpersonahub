@@ -8,6 +8,10 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ### Added
 
+- Running version display: the web UI footer shows the current version
+  (from `GET /version`) with a “How to update” link to deployment-specific
+  Docker update instructions (`docker pull` + recreate for the
+  single-container image, rebuild from source for compose/host).
 - Repository scaffolding: issue/PR templates, Dependabot config,
   devcontainer, `AGENTS.md`, code of conduct, Docker images published
   to GHCR on release tags.

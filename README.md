@@ -73,6 +73,44 @@ docker run -d --name agent-persona-hub-api -p 3001:3001 -e STORAGE=memory \
 # MCP: http://localhost:3001/mcp   Instructions: http://localhost:3001/llms.txt
 ```
 
+## Updating
+
+The version you're running is shown in the web UI footer (next to
+“Create once…”), with a **How to update** link beside it that shows the
+right commands for how your instance was deployed — or check it directly:
+`GET /version` returns `{ "version": "…", "deployment": "single"|"compose"|"host" }`
+(also under `/api/version` in Docker) and `/health` includes the version.
+
+Updates always run on the Docker host: the app can't update itself from
+inside the container. Your data lives in a volume (`persona-data` /
+`dynamodb-data`), which none of the commands below touch.
+
+**Single-container image (Quick Start):** pull the new image, then stop and
+recreate the container with it. Simply restarting the container does *not*
+apply the new image — restart reuses the old one:
+
+```sh
+docker pull ghcr.io/iamdavidmt/agentpersonahub:latest
+docker stop agent-persona-hub && docker rm agent-persona-hub
+docker run -d --name agent-persona-hub -p 8080:8080 \
+  -v persona-data:/data ghcr.io/iamdavidmt/agentpersonahub:latest
+```
+
+Reuse whatever container name, ports, and volume your instance was
+originally started with. To pin a specific release instead of `:latest`,
+substitute its version tag (e.g. `:0.1.0`) for `:latest` in both places.
+
+**Compose stack (built from source** — the split api/web/caddy images are
+no longer published): pull the latest code and rebuild/recreate:
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+**Host dev:** `git pull && pnpm install && pnpm dev` (see “Run from
+source” below).
+
 ## Run from source (local)
 
 Prerequisites: Docker (with the Compose plugin). Node 26+/pnpm 9+ are
@@ -296,7 +334,8 @@ dev use `http://localhost:3001/<path>`.
 | Endpoint | Description |
 |---|---|
 | `GET /` | Service info (including MCP path and username header) |
-| `GET /health` | `{ "status": "ok" }` |
+| `GET /health` | `{ "status": "ok", "version": "…" }` |
+| `GET /version` | Running version + deployment mode (`single`/`compose`/`host`) — shown in the web UI footer |
 | `GET /agents?search=&tag=&category=` | Personas |
 | `GET /agents?scope=mine` | Items created with the caller's `X-Username` |
 | `GET /agents/:username/:slug` | Persona detail (latest revision) |

@@ -301,3 +301,17 @@ export interface PaginatedResponse<T> {
   items: T[]
   nextCursor?: string
 }
+
+// ─── App version (issue #37) ─────────────────────────────────────────────────
+
+/** How this instance is deployed/updated: one Docker container, the compose
+ * stack, or host dev servers. Set per image via AGENTPERSONAHUB_DEPLOYMENT. */
+export type DeploymentMode = 'single' | 'compose' | 'host'
+
+/** `GET /version` response: the running build version and deployment mode. */
+export interface VersionInfo {
+  /** Release version (`1.2.3`, leading `v` stripped), or `sha-<short>` for
+   * non-release builds, or the package version for source builds. */
+  version: string
+  deployment: DeploymentMode
+}

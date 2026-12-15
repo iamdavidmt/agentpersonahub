@@ -15,7 +15,7 @@
 
 	# The API's public root endpoints, at the paths llms.txt and the web UI
 	# derive from the request host (no collision with SPA routes).
-	@api_root path /mcp /llms.txt /health
+	@api_root path /mcp /llms.txt /health /version
 	handle @api_root {
 		reverse_proxy api:3001
 	}

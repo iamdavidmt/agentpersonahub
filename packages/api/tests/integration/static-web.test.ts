@@ -85,7 +85,15 @@ describe('single-container static web serving (#22)', () => {
 
     const health = await app.request('/health')
     expect(health.status).toBe(200)
-    expect(await health.json()).toEqual({ status: 'ok' })
+    const healthBody = (await health.json()) as { status: string; version: string }
+    expect(healthBody.status).toBe('ok')
+    expect(typeof healthBody.version).toBe('string')
+
+    const version = await app.request('/version')
+    expect(version.status).toBe(200)
+    const versionBody = (await version.json()) as { version: string; deployment: string }
+    expect(versionBody.version).toBe(healthBody.version)
+    expect(typeof versionBody.deployment).toBe('string')
 
     const llms = await app.request('/llms.txt')
     expect(llms.status).toBe(200)

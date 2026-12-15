@@ -12,6 +12,8 @@ import { createRateLimitMiddleware } from './middleware/rateLimit.js'
 import { handleMcpFetch } from './mcp/http.js'
 import { createDefaultRegistry, resolveStorageKind } from './store/factory.js'
 import type { Registry } from './store/registry.js'
+import { resolveAppVersion, resolveDeployment } from './version.js'
+import type { VersionInfo } from '@agenthub/shared'
 
 export interface AppDeps {
   registry?: Registry
@@ -43,12 +45,13 @@ export function createApp(deps: AppDeps = {}): Hono {
   api.get('/', (c) =>
     c.json({
       name: 'Agent Persona Hub API',
-      version: '0.0.1',
+      version: resolveAppVersion(),
       storage: resolveStorageKind(),
       mcp: '/mcp',
       usernameHeader: 'x-username',
       endpoints: {
         health: '/health',
+        version: '/version',
         agents: '/agents',
         skills: '/skills',
         audit: '/audit',
@@ -56,7 +59,14 @@ export function createApp(deps: AppDeps = {}): Hono {
     }),
   )
 
-  api.get('/health', (c) => c.json({ status: 'ok' }))
+  api.get('/health', (c) => c.json({ status: 'ok', version: resolveAppVersion() }))
+
+  // Running version + deployment mode (issue #37): the web UI footer shows
+  // the version and mode-correct update instructions from this.
+  api.get('/version', (c) => {
+    const info: VersionInfo = { version: resolveAppVersion(), deployment: resolveDeployment() }
+    return c.json(info)
+  })
 
   // Agent-readable MCP instructions (derived MCP URL from the Host header)
   api.get('/llms.txt', (c) => {
@@ -81,7 +91,7 @@ export function createApp(deps: AppDeps = {}): Hono {
 
   // Single-container mode (see docker/single): the same-origin browser
   // calls /api/* (the web bundle is built with VITE_API_URL=/api), MCP and
-  // the public root endpoints stay at /mcp, /llms.txt, /health, and every
+  // the public root endpoints stay at /mcp, /llms.txt, /health, /version, and every
   // other GET serves the SPA — mirroring docker/caddy/Caddyfile, whose
   // /api prefix-stripping the /api mount replaces. Mounting the API only
   // under /api is what keeps colliding paths (/skills, /audit, …) usable
@@ -90,6 +100,7 @@ export function createApp(deps: AppDeps = {}): Hono {
   app.all('/mcp', (c) => api.fetch(c.req.raw))
   app.get('/llms.txt', (c) => api.fetch(c.req.raw))
   app.get('/health', (c) => api.fetch(c.req.raw))
+  app.get('/version', (c) => api.fetch(c.req.raw))
   app.all('/api/*', (c) => c.json({ code: 'NOT_FOUND', message: 'Not found.' }, 404))
 
   app.use('*', serveStatic({ root: webDistDir }))

@@ -14,6 +14,7 @@ import {
   type PersonaExportSource,
   type Skill,
 } from '@agenthub/shared'
+import { resolveAppVersion } from '../version.js'
 
 /**
  * Sent as the MCP initialize `instructions`, so a newly connected agent is
@@ -167,7 +168,7 @@ const personaSchema = z
  */
 export function createMcpServer(registry: Registry, username: string): McpServer {
   const server = new McpServer(
-    { name: 'agent-persona-hub', version: '0.0.1' },
+    { name: 'agent-persona-hub', version: resolveAppVersion() },
     { instructions: MCP_SERVER_INSTRUCTIONS },
   )
 

@@ -63,6 +63,10 @@ jobs:
           file: docker/single/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
+          # Running version shown in the web UI footer (issue #37): the tag
+          # name for release builds, sha-<commit> otherwise.
+          build-args: |
+            AGENTPERSONAHUB_VERSION=${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && github.ref_name || format('sha-{0}', github.sha) }}
           tags: ${{ steps.meta-single.outputs.tags }}
           labels: ${{ steps.meta-single.outputs.labels }}
           cache-from: type=gha

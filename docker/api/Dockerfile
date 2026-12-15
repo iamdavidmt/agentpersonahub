@@ -24,7 +24,13 @@ RUN pnpm --filter @agenthub/shared build \
  && pnpm --filter @agenthub/api deploy --prod /prod/api
 
 FROM node:26-alpine AS runner
-ENV NODE_ENV=production PORT=3001
+# Version baked in by the publish workflow (github tag or sha-<commit>);
+# empty for local builds, where the API falls back to the package version.
+# Deployment marker tells the web UI footer which update instructions fit.
+ARG AGENTPERSONAHUB_VERSION=
+ENV NODE_ENV=production PORT=3001 \
+    AGENTPERSONAHUB_DEPLOYMENT=compose \
+    AGENTPERSONAHUB_VERSION=$AGENTPERSONAHUB_VERSION
 WORKDIR /app
 COPY --from=builder /prod/api ./
 USER node
