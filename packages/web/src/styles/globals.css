@@ -34,6 +34,10 @@
 
 @layer base {
   :root {
+    /* Both schemes are supported: UA system colours (CanvasText for native
+       <dialog>s/controls, scrollbars) must follow the OS scheme below,
+       otherwise they stay light-scheme black on the dark background (#45). */
+    color-scheme: light dark;
     /* Agent Persona Hub brand palette — see docs/design.md.
        Deep navy/graphite primary, electric blue accent, clean neutrals. */
     --background: 0 0% 100%;
