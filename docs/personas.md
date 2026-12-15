@@ -111,7 +111,7 @@ workspace (`X-Workspace-Id`) confines reads/writes to global plus that
 workspace's assets, and `POST /agents/:id/clone` /
 `POST /skills/:id/clone` copy a global asset into a workspace as an
 independent clone with provenance. Workspaces themselves (CRUD,
-instructions, knowledge, safe deletion) live under `/workspaces` — see
+instructions, safe deletion) live under `/workspaces` — see
 [`workspaces.md`](workspaces.md). Mutations are audit-logged under the
 caller's self-declared username.
 

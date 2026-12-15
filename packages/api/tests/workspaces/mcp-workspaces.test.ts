@@ -50,9 +50,6 @@ async function setup() {
     'alice', { name: 'Smith SEO', description: 'smith', instructions: 'Smith search' },
     { workspaceId: smith.id },
   )
-  await registry.createKnowledgeDocument('alice', acme.id, {
-    title: 'Brand guidelines', content: 'Acme voice: friendly.',
-  })
   return { registry, acme, smith, globalSkill, acmeSkill, smithSkill }
 }
 
@@ -64,10 +61,15 @@ describe('Workspaces — MCP tools', () => {
     const names = tools.map((t) => t.name)
     for (const name of [
       'get_active_workspace', 'select_workspace', 'list_workspaces', 'get_workspace', 'create_workspace', 'update_workspace',
-      'delete_workspace', 'get_workspace_context', 'list_workspace_knowledge',
-      'get_workspace_knowledge', 'create_workspace_knowledge', 'clone_agent', 'clone_skill',
+      'delete_workspace', 'get_workspace_context', 'clone_agent', 'clone_skill',
     ]) {
       expect(names).toContain(name)
+    }
+    for (const name of [
+      'list_workspace_knowledge', 'get_workspace_knowledge', 'create_workspace_knowledge',
+      'update_workspace_knowledge', 'delete_workspace_knowledge',
+    ]) {
+      expect(names).not.toContain(name)
     }
   })
 
@@ -85,7 +87,7 @@ describe('Workspaces — MCP tools', () => {
     }) as ToolResult
     expect(hidden.isError).toBe(true)
 
-    // Global context must not receive workspace instructions/knowledge.
+    // Global context must not receive workspace instructions.
     const ctx = await client.callTool({
       name: 'get_workspace_context', arguments: {},
     }) as ToolResult
@@ -142,13 +144,8 @@ describe('Workspaces — MCP tools', () => {
 
     const ctx = resultJson(await client.callTool({
       name: 'get_workspace_context', arguments: {},
-    }) as ToolResult) as {
-      instructions: string
-      knowledgeDocuments: Array<{ title: string; content: string }>
-    }
+    }) as ToolResult) as { instructions: string }
     expect(ctx.instructions).toBe('Use British English.')
-    expect(ctx.knowledgeDocuments.map((d) => d.title)).toEqual(['Brand guidelines'])
-    expect(ctx.knowledgeDocuments[0]!.content).toContain('friendly')
 
     const active = resultJson(await client.callTool({
       name: 'get_active_workspace', arguments: {},
@@ -177,11 +174,6 @@ describe('Workspaces — MCP tools', () => {
     }) as ToolResult) as { activeWorkspaceId: string | null }
     expect(backToGlobal.activeWorkspaceId).toBeNull()
 
-    await client.callTool({ name: 'select_workspace', arguments: { workspaceId: acme.id } })
-    const knowledge = resultJson(await client.callTool({
-      name: 'list_workspace_knowledge', arguments: {},
-    }) as ToolResult) as Array<{ title: string }>
-    expect(knowledge.map((d) => d.title)).toEqual(['Brand guidelines'])
     expect(globalSkill.id).toBeTruthy()
   })
 

@@ -26,7 +26,7 @@ const MCP_SERVER_INSTRUCTIONS = [
   'There are no accounts or permissions: you identify yourself with the username on this connection (X-Username header / AGENTPERSONAHUB_USERNAME), which is stamped on items you create and recorded in the audit log for every mutation.',
   `FIRST STEP: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" to read the official "${AGENTHUB_MCP_SKILL.name}" getting-started skill, then follow its instructions for all other Agent Persona Hub work. Skip only if you have already read it in this session. If get_skill reports it not found, continue with the llms.txt instructions on the same host instead of stopping.`,
   'A fresh instance starts empty — no personas or skills yet apart from that getting-started skill — so empty list_agents/list_skills results are expected, not an error; create the first item with create_agent/create_skill when your task needs one.',
-  'Assets are global or scoped to one workspace. Your connection may carry an active workspace (X-Workspace-Id header / AGENTPERSONAHUB_WORKSPACE_ID): then you see global assets plus that workspace\'s, and its context via get_workspace_context — never another workspace\'s assets or knowledge. Use get_active_workspace and select_workspace to discover/switch workspace context during a session. Clone global assets into a workspace with clone_agent/clone_skill to customise them independently.',
+  'Assets are global or scoped to one workspace. Your connection may carry an active workspace (X-Workspace-Id header / AGENTPERSONAHUB_WORKSPACE_ID): then you see global assets plus that workspace\'s, and its instructions via get_workspace_context — never another workspace\'s assets or instructions. Use get_active_workspace and select_workspace to discover/switch workspace context during a session. Clone global assets into a workspace with clone_agent/clone_skill to customise them independently.',
   'Within a workspace anyone may read and change any item (changes are audit-logged).',
 ].join('\n')
 
@@ -166,7 +166,7 @@ export interface McpServerOptions {
   /**
    * The connection's active workspace (HTTP `X-Workspace-Id` header, stdio
    * `AGENTPERSONAHUB_WORKSPACE_ID`). Part of the session context: asset and
-   * knowledge resolution is confined to global assets plus this workspace,
+   * workspace resolution is confined to global assets plus this workspace,
    * enforced server-side on every tool call.
    */
   workspaceId?: string | undefined
@@ -876,7 +876,6 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         activeWorkspaceId: ctx.workspaceId ?? null,
         workspace: ws,
         instructions: ws?.instructions ?? '',
-        knowledgeDocuments: ctx.workspaceId ? (await registry.getWorkspaceContext(ctx.workspaceId, ctx))?.knowledgeDocuments ?? [] : [],
       })
     },
   )
@@ -885,7 +884,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'select_workspace',
     {
       title: 'Select workspace',
-      description: 'Validate and switch this MCP connection to a workspace so subsequent tools resolve workspace-scoped personas, skills and context. Pass workspaceId: null to return to the global context. For stateless HTTP connections the selection applies to the current request only; set the X-Workspace-Id header for a persistent connection context.',
+      description: 'Validate and switch this MCP connection to a workspace so subsequent tools resolve workspace-scoped personas and skills and return workspace instructions. Pass workspaceId: null to return to the global context. For stateless HTTP connections the selection applies to the current request only; set the X-Workspace-Id header for a persistent connection context.',
       inputSchema: z.object({
         workspaceId: z.string().nullable().describe('Workspace id to operate in, or null for the global context'),
       }),
@@ -902,7 +901,6 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         activeWorkspaceId: workspaceId,
         workspace: visibleWorkspace(ws),
         instructions: ws.instructions ?? '',
-        knowledgeDocuments: (await registry.getWorkspaceContext(workspaceId, ctx))?.knowledgeDocuments ?? [],
         message: `Workspace selected: ${ws.name}`,
       })
     },
@@ -912,7 +910,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'list_workspaces',
     {
       title: 'List workspaces',
-      description: 'List all workspaces with their persona/skill/knowledge counts.',
+      description: 'List all workspaces with their persona/skill counts.',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
@@ -924,7 +922,6 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
           ...visibleWorkspace(ws),
           agentCount: overview?.counts.agents ?? 0,
           skillCount: overview?.counts.skills ?? 0,
-          knowledgeCount: overview?.counts.knowledgeDocuments ?? 0,
         }
       }))
       return ok(withCounts)
@@ -950,7 +947,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'create_workspace',
     {
       title: 'Create workspace',
-      description: 'Create a workspace: a business/project context that owns workspace-scoped personas, skills and knowledge.',
+      description: 'Create a workspace: a business/project context that owns workspace-scoped personas and skills and provides instructions for agents.',
       inputSchema: z.object({
         name: z.string().min(1),
         description: z.string().optional(),
@@ -996,7 +993,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'delete_workspace',
     {
       title: 'Delete workspace',
-      description: 'Delete a workspace. Requires confirm: true; while the workspace still holds personas, skills or knowledge it also requires cascade: true (its assets are deleted with it, never promoted to global).',
+      description: 'Delete a workspace. Requires confirm: true; while the workspace still holds personas or skills it also requires cascade: true (its assets are deleted with it, never promoted to global).',
       inputSchema: z.object({
         workspaceId: z.string(),
         confirm: z.boolean().optional(),
@@ -1018,7 +1015,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'get_workspace_context',
     {
       title: 'Get workspace context',
-      description: 'Receive the active workspace\'s instructions and knowledge documents. Use select_workspace first (or set X-Workspace-Id / AGENTPERSONAHUB_WORKSPACE_ID); a global or other-workspace connection receives nothing.',
+      description: 'Receive the active workspace\'s instructions. Use select_workspace first (or set X-Workspace-Id / AGENTPERSONAHUB_WORKSPACE_ID); a global or other-workspace connection receives nothing.',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
@@ -1028,98 +1025,6 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
       const context = await registry.getWorkspaceContext(effective, ctx)
       if (!context) return fail('Workspace context not available to this connection.')
       return ok(context)
-    },
-  )
-
-  // ─── Workspace knowledge ─────────────────────────────────────────────────────
-
-  server.registerTool(
-    'list_workspace_knowledge',
-    {
-      title: 'List workspace knowledge',
-      description: 'List knowledge documents of the active workspace (connection context only).',
-      inputSchema: z.object({
-        workspaceId: z.string().optional().describe('Defaults to the connection\'s active workspace'),
-      }),
-      annotations: { readOnlyHint: true },
-    },
-    async ({ workspaceId }) => {
-      const effective = workspaceId ?? ctx.workspaceId
-      if (!effective || effective !== ctx.workspaceId) return fail('Knowledge is only available inside its workspace context.')
-      return ok(await registry.listKnowledgeDocuments(effective, ctx))
-    },
-  )
-
-  server.registerTool(
-    'get_workspace_knowledge',
-    {
-      title: 'Get workspace knowledge',
-      description: 'Read one knowledge document by id, only inside its workspace context.',
-      inputSchema: z.object({ documentId: z.string() }),
-      annotations: { readOnlyHint: true },
-    },
-    async ({ documentId }) => {
-      const doc = await registry.getKnowledgeDocumentById(documentId, ctx)
-      if (!doc) return fail('Knowledge document not found.')
-      return ok(doc)
-    },
-  )
-
-  server.registerTool(
-    'create_workspace_knowledge',
-    {
-      title: 'Create workspace knowledge',
-      description: 'Add a Markdown knowledge document to a workspace (the connection\'s active workspace by default).',
-      inputSchema: z.object({
-        title: z.string().min(1),
-        content: z.string(),
-        workspaceId: z.string().optional(),
-      }),
-    },
-    async ({ title, content, workspaceId }) => {
-      try {
-        const effective = workspaceId ?? ctx.workspaceId
-        if (!effective) return fail('workspaceId is required when the connection has no active workspace.')
-        return ok(await registry.createKnowledgeDocument(username, effective, { title, content }, ctx))
-      } catch (err) {
-        return caught(err)
-      }
-    },
-  )
-
-  server.registerTool(
-    'update_workspace_knowledge',
-    {
-      title: 'Update workspace knowledge',
-      description: 'Update a knowledge document, only inside its workspace context. Audit-logged.',
-      inputSchema: z.object({
-        documentId: z.string(),
-        title: z.string().optional(),
-        content: z.string().optional(),
-      }),
-    },
-    async ({ documentId, ...patch }) => {
-      try {
-        const updated = await registry.updateKnowledgeDocument(documentId, username, definedPatch(patch), ctx)
-        if (!updated) return fail('Knowledge document not found.')
-        return ok(updated)
-      } catch (err) {
-        return caught(err)
-      }
-    },
-  )
-
-  server.registerTool(
-    'delete_workspace_knowledge',
-    {
-      title: 'Delete workspace knowledge',
-      description: 'Delete a knowledge document, only inside its workspace context. Audit-logged.',
-      inputSchema: z.object({ documentId: z.string() }),
-    },
-    async ({ documentId }) => {
-      const deleted = await registry.deleteKnowledgeDocument(documentId, username, ctx)
-      if (!deleted) return fail('Knowledge document not found.')
-      return ok({ deleted: true, documentId })
     },
   )
 

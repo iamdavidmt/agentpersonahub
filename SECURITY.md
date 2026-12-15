@@ -23,7 +23,7 @@ means:
   workspace (`X-Workspace-Id` header / `AGENTPERSONAHUB_WORKSPACE_ID`) is
   validated server-side and enforced over REST and MCP alike: a caller
   operating globally or in workspace A cannot read workspace B's scoped
-  personas, skills, instructions or knowledge, even by guessing ids. But
+  personas, skills, or instructions, even by guessing ids. But
   like the username, the workspace header is self-declared — anyone who
   can reach the API can declare any workspace. Treat workspace isolation
   as organisational separation for agents/UI, not as a security boundary

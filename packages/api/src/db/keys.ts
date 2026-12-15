@@ -45,11 +45,4 @@ export const keys = {
     gsi1pk: (workspaceId: string) => `WORKSPACE#${workspaceId}`,
     gsi1sk: () => '#META',
   },
-
-  workspaceKnowledge: {
-    pk: (workspaceId: string) => `WORKSPACE#${workspaceId}`,
-    sk: (documentId: string) => `KNOWLEDGE#${documentId}`,
-    gsi1pk: (documentId: string) => `KNOWLEDGE#${documentId}`,
-    gsi1sk: () => '#META',
-  },
 }

@@ -19,19 +19,18 @@ function visibleWorkspace<T extends { id: string; instructions?: string }>(ws: T
 }
 
 /**
- * Workspace CRUD, context and knowledge.
+ * Workspace CRUD and context.
  *
  * Workspace records themselves are management data (listed so callers can
  * switch context) — but their instructions are context and are stripped
  * unless the caller is operating inside that workspace. The agent-facing
- * surface — `/context` and knowledge reads — is only served inside that
- * workspace's validated context (`X-Workspace-Id`), never to a global or
- * other-workspace caller.
+ * `/context` surface is only served inside that workspace's validated context
+ * (`X-Workspace-Id`), never to a global or other-workspace caller.
  */
 export function createWorkspaceRoutes(registry: Registry): Hono {
   const routes = new Hono()
 
-  // GET /workspaces — all workspaces with asset/knowledge counts.
+  // GET /workspaces — all workspaces with persona/skill counts.
   routes.get('/', async (c) => {
     const active = (await workspaceContext(registry, c)).workspaceId
     const workspaces = await registry.listWorkspaces()
@@ -41,7 +40,6 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
         ...visibleWorkspace(ws, active),
         agentCount: overview?.counts.agents ?? 0,
         skillCount: overview?.counts.skills ?? 0,
-        knowledgeCount: overview?.counts.knowledgeDocuments ?? 0,
       }
     }))
     return c.json(withCounts)
@@ -92,8 +90,8 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
   })
 
   // DELETE /workspaces/:id?confirm=true&cascade=true — safe deletion:
-  // confirmation always required; cascade required while assets/knowledge
-  // remain. Scoped assets are deleted with the workspace, never globalised.
+  // confirmation always required; cascade required while scoped assets remain.
+  // Scoped assets are deleted with the workspace, never globalised.
   routes.delete('/:id', async (c) => {
     const truthy = (v: string | undefined) => v === 'true' || v === '1'
     try {
@@ -109,77 +107,18 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
     }
   })
 
-  // GET /workspaces/:id/overview — the workspace's own personas/skills/knowledge.
+  // GET /workspaces/:id/overview — the workspace's own personas/skills.
   routes.get('/:id/overview', async (c) => {
     const overview = await registry.getWorkspaceOverview(c.req.param('id')!)
     if (!overview) return c.json({ code: 'NOT_FOUND', message: 'Workspace not found.' }, 404)
     return c.json({ ...overview, workspace: visibleWorkspace(overview.workspace, (await workspaceContext(registry, c)).workspaceId) })
   })
 
-  // GET /workspaces/:id/context — instructions + knowledge, only inside this workspace.
+  // GET /workspaces/:id/context — instructions, only inside this workspace.
   routes.get('/:id/context', async (c) => {
     const ctx = await registry.getWorkspaceContext(c.req.param('id')!, await workspaceContext(registry, c))
     if (!ctx) return c.json({ code: 'NOT_FOUND', message: 'Workspace context not found.' }, 404)
     return c.json(ctx)
-  })
-
-  // ─── Knowledge documents ────────────────────────────────────────────────
-
-  routes.get('/:id/knowledge', async (c) => {
-    const ws = await registry.getWorkspaceById(c.req.param('id')!)
-    if (!ws || (await workspaceContext(registry, c)).workspaceId !== ws.id) {
-      return c.json({ code: 'NOT_FOUND', message: 'Workspace not found.' }, 404)
-    }
-    return c.json(await registry.listKnowledgeDocuments(ws.id, await workspaceContext(registry, c)))
-  })
-
-  routes.post('/:id/knowledge', async (c) => {
-    const body = await jsonBody(c)
-    const title = str(body, 'title')?.trim() ?? ''
-    if (!title) return c.json({ code: 'VALIDATION_ERROR', message: 'title is required.' }, 400)
-    try {
-      const doc = await registry.createKnowledgeDocument(callerUsername(c), c.req.param('id')!, {
-        title,
-        content: str(body, 'content') ?? '',
-      }, await workspaceContext(registry, c))
-      return c.json(doc, 201)
-    } catch (err) {
-      if (err instanceof RegistryError) return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
-      throw err
-    }
-  })
-
-  routes.get('/:id/knowledge/:documentId', async (c) => {
-    const doc = await registry.getKnowledgeDocumentById(c.req.param('documentId')!, await workspaceContext(registry, c))
-    if (!doc || doc.workspaceId !== c.req.param('id')) {
-      return c.json({ code: 'NOT_FOUND', message: 'Knowledge document not found.' }, 404)
-    }
-    return c.json(doc)
-  })
-
-  routes.put('/:id/knowledge/:documentId', async (c) => {
-    const body = await jsonBody(c)
-    try {
-      const doc = await registry.updateKnowledgeDocument(c.req.param('documentId')!, callerUsername(c), {
-        title: str(body, 'title'),
-        content: str(body, 'content'),
-      }, await workspaceContext(registry, c))
-      if (!doc || doc.workspaceId !== c.req.param('id')) {
-        return c.json({ code: 'NOT_FOUND', message: 'Knowledge document not found.' }, 404)
-      }
-      return c.json(doc)
-    } catch (err) {
-      if (err instanceof RegistryError) return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
-      throw err
-    }
-  })
-
-  routes.delete('/:id/knowledge/:documentId', async (c) => {
-    const ok = await registry.deleteKnowledgeDocument(
-      c.req.param('documentId')!, callerUsername(c), await workspaceContext(registry, c),
-    )
-    if (!ok) return c.json({ code: 'NOT_FOUND', message: 'Knowledge document not found.' }, 404)
-    return c.json({ message: 'Knowledge document deleted.' })
   })
 
   return routes

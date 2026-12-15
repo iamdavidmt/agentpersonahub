@@ -85,14 +85,14 @@ workspace — the \`X-Workspace-Id\` header over HTTP, or
 to switch to a workspace:
 
 - Operating globally (no active workspace): you see global assets only, and
-  receive no workspace instructions or knowledge. \`get_active_workspace\`
-  reports \`activeWorkspaceId: null\`; treat that as the signal to select a
+  receive no workspace instructions. \`get_active_workspace\` reports
+  \`activeWorkspaceId: null\`; treat that as the signal to select a
   workspace before workspace-scoped work.
 - Operating in a workspace: you see global assets plus that workspace's
-  assets, and \`get_workspace_context\` returns its instructions and
-  knowledge. You can never read another workspace's assets or knowledge,
-  even by guessing ids/slugs — the server confines every tool call to your
-  connection's context.
+  assets, and \`get_workspace_context\` returns its instructions. You can
+  never read another workspace's assets or instructions, even by guessing
+  ids/slugs — the server confines every tool call to your connection's
+  context.
 - New personas/skills default to your active workspace (global when there
   is none); pass \`scope\`/\`workspaceId\` to create_agent/create_skill only
   to deliberately choose another valid destination.
@@ -103,7 +103,7 @@ to switch to a workspace:
   the global original is untouched, and later global changes do **not**
   flow into existing clones (there is no automatic sync).
 - \`select_workspace\` validates the destination and returns its instructions
-  and knowledge (and switches the current stdio MCP session to it). For
+  (and switches the current stdio MCP session to it). For
   stateless HTTP MCP, set the \`X-Workspace-Id\` header on every request for a
   persistent connection context; a tool-based selection applies only to that
   request.
@@ -113,10 +113,8 @@ to switch to a workspace:
   \`create_workspace\` / \`update_workspace\` / \`delete_workspace\`
   (deletion requires \`confirm: true\`, plus \`cascade: true\` while the
   workspace holds assets — they are deleted with it, never promoted to
-  global) and knowledge with \`list_workspace_knowledge\` /
-  \`get_workspace_knowledge\` / \`create_workspace_knowledge\` /
-  \`update_workspace_knowledge\` / \`delete_workspace_knowledge\`.
-  REST equivalents live under \`/workspaces\` with the same semantics.
+  global). REST equivalents live under \`/workspaces\` with the same
+  semantics.
 
 ## Workflow
 
@@ -192,10 +190,7 @@ Skills: list_skills, get_skill, create_skill, update_skill, delete_skill,
 clone_skill.
 Workspaces: get_active_workspace, select_workspace, list_workspaces,
 get_workspace, create_workspace, update_workspace, delete_workspace,
-get_workspace_context,
-list_workspace_knowledge, get_workspace_knowledge,
-create_workspace_knowledge, update_workspace_knowledge,
-delete_workspace_knowledge.
+get_workspace_context.
 
 Everything created or changed through MCP is immediately visible over REST
 and in the web UI, and vice versa. The audit log at GET /audit shows who

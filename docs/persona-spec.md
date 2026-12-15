@@ -217,14 +217,15 @@ generated or overwritten, and no memory/runtime state is included.
 Read-only distribution surface, alongside the management tools
 (`create_*`/`update_*`/`delete_*`, `get_agent_persona`,
 `import_agent_persona`, `clone_agent`/`clone_skill`, and the workspace
-tools `list_workspaces`…`delete_workspace_knowledge`). Distribution is
-confined to the connection's workspace context: global personas plus the
-active workspace's (`X-Workspace-Id` header over HTTP,
-`AGENTPERSONAHUB_WORKSPACE_ID` over stdio) — another workspace's persona
-is not found even by id. There is no authentication (see `SECURITY.md`).
-The caller is identified by the self-declared username
-on the connection (`X-Username` header over HTTP, `AGENTPERSONAHUB_USERNAME` (legacy `AGENTHUB_USERNAME` accepted)
-over stdio).
+tools `get_active_workspace`, `select_workspace`, `list_workspaces`,
+`get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace`,
+`get_workspace_context`). Distribution is confined to the connection's
+workspace context: global personas plus the active workspace's
+(`X-Workspace-Id` header over HTTP, `AGENTPERSONAHUB_WORKSPACE_ID` over
+stdio) — another workspace's persona is not found even by id. There is no
+authentication (see `SECURITY.md`). The caller is identified by the
+self-declared username on the connection (`X-Username` header over HTTP,
+`AGENTPERSONAHUB_USERNAME` (legacy `AGENTHUB_USERNAME` accepted) over stdio).
 
 **Resources**
 
@@ -264,8 +265,8 @@ of this for agents that don't know AgentHub yet.)
   (`X-Username`) for attribution. Workspace scope is a context boundary,
   not a credential: the active workspace (`X-Workspace-Id`) is validated
   server-side and enforced identically over REST and MCP, so a caller
-  operating globally or in workspace A cannot read workspace B's assets,
-  instructions or knowledge — but anyone who can reach the API can simply
+  operating globally or in workspace A cannot read workspace B's assets or
+  instructions — but anyone who can reach the API can simply
   declare a different workspace, exactly as with usernames. Every mutation
   is recorded in the audit log under the caller's username (`GET /audit`).
   Do not expose an instance to an untrusted network — see `SECURITY.md`

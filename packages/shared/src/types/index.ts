@@ -191,19 +191,6 @@ export interface Workspace {
   updatedAt: string
 }
 
-/** A Markdown knowledge document belonging to exactly one workspace. */
-export interface WorkspaceKnowledgeDocument {
-  id: string
-  workspaceId: string
-  title: string
-  /** Markdown content. */
-  content: string
-  /** Creator username, self-declared by the caller (audit attribution only). */
-  username: string
-  createdAt: string
-  updatedAt: string
-}
-
 /** Clone provenance + ownership fields shared by personas and skills. */
 export interface AssetScopeFields {
   /**
@@ -334,11 +321,8 @@ export type AuditAction =
   | 'workspace.create'
   | 'workspace.update'
   | 'workspace.delete'
-  | 'knowledge.create'
-  | 'knowledge.update'
-  | 'knowledge.delete'
 
-export type AuditEntityType = 'agent' | 'skill' | 'workspace' | 'knowledge'
+export type AuditEntityType = 'agent' | 'skill' | 'workspace'
 
 export interface AuditLogEntry {
   id: string

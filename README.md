@@ -247,8 +247,7 @@ Tools exposed:
 | `clone_agent` / `clone_skill` | Clone a global asset into a workspace as an independent copy (with `sourceAssetId`/`sourceVersion`/`clonedAt` provenance) |
 | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace` | Manage workspaces (deletion needs `confirm`, plus `cascade` while non-empty) |
 | `get_active_workspace` / `select_workspace` | Discover the current workspace context, or validate and switch to another workspace (stdio session; HTTP selection applies to the current request — use `X-Workspace-Id` for persistence) |
-| `get_workspace_context` | The active workspace's instructions + knowledge — only inside that workspace |
-| `list_workspace_knowledge`, `get_workspace_knowledge`, `create_workspace_knowledge`, `update_workspace_knowledge`, `delete_workspace_knowledge` | Workspace knowledge documents (Markdown), confined to their workspace |
+| `get_workspace_context` | The active workspace's instructions — only inside that workspace |
 
 **Agent instructions:** `GET /llms.txt` on the API serves plain-text
 instructions an AI agent can follow to connect and use this MCP server.
@@ -286,7 +285,7 @@ connection's active workspace (`X-Workspace-Id` header over HTTP MCP/REST,
 global assets plus that workspace's — never another workspace's, even by id —
 and `get_active_workspace` / `select_workspace` make workspace context
 discoverable and switchable. `get_workspace_context` delivers its instructions
-and knowledge only inside it. Cloning a global asset into a workspace (`clone_agent` /
+only inside it. Cloning a global asset into a workspace (`clone_agent` /
 `clone_skill`) makes an independent, editable copy; there is no automatic
 sync back. See [`docs/workspaces.md`](docs/workspaces.md).
 
@@ -357,9 +356,8 @@ dev use `http://localhost:3001/<path>`.
 | `GET /agents?scope=mine` | Items created with the caller's `X-Username` |
 | `POST /agents/:id/clone` / `POST /skills/:id/clone` | Clone a global asset into a workspace (`{workspaceId, name?}`) as an independent copy with provenance |
 | `GET/POST /workspaces`, `GET/PUT/DELETE /workspaces/:id` | Workspace CRUD (delete needs `?confirm=true`, plus `&cascade=true` while non-empty) |
-| `GET /workspaces/:id/overview` | A workspace's own personas, skills and knowledge with counts |
-| `GET /workspaces/:id/context` | Instructions + knowledge — only with `X-Workspace-Id: :id` |
-| `GET/POST /workspaces/:id/knowledge`, `GET/PUT/DELETE /workspaces/:id/knowledge/:documentId` | Workspace knowledge documents (reads confined to that workspace) |
+| `GET /workspaces/:id/overview` | A workspace's own personas and skills with counts |
+| `GET /workspaces/:id/context` | Instructions — only with `X-Workspace-Id: :id` |
 | `GET /agents/:username/:slug` | Persona detail (latest revision) |
 | `GET /agents/:username/:slug/:revisionRef` | Persona at a referenced revision: `latest` or a revision number (e.g. `/2`, `/v2`) |
 | `GET /skills/:username/:slug/:revisionRef` | Skill at a referenced revision (same) |

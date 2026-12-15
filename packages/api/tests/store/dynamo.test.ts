@@ -225,7 +225,7 @@ describe('DynamoRegistry — seeding and table bootstrap', () => {
 })
 
 describe('DynamoRegistry — workspaces', () => {
-  it('round-trips workspaces, scoped assets, clones and knowledge', async () => {
+  it('round-trips workspaces, scoped assets and clones', async () => {
     const { fake, registry } = makeRegistry()
     const ws = await registry.createWorkspace('alice', {
       name: 'Acme', instructions: 'Use British English.',
@@ -256,13 +256,6 @@ describe('DynamoRegistry — workspaces', () => {
     await registry.updateSkill(clone!.id, 'bob', { instructions: 'Acme search' }, { workspaceId: ws.id })
     expect((await registry.getSkillById(globalSkill.id))?.instructions).toBe('Search')
 
-    // Knowledge is stored under the workspace partition and context-gated.
-    const doc = await registry.createKnowledgeDocument('alice', ws.id, {
-      title: 'Brand', content: 'Friendly.',
-    })
-    expect((await registry.listKnowledgeDocuments(ws.id, { workspaceId: ws.id })).map((d) => d.id))
-      .toEqual([doc.id])
-    expect(await registry.listKnowledgeDocuments(ws.id)).toEqual([])
     const ctx = await registry.getWorkspaceContext(ws.id, { workspaceId: ws.id })
     expect(ctx?.instructions).toBe('Use British English.')
 
