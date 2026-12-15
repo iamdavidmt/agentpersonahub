@@ -105,8 +105,14 @@ publish step.
 
 REST (see `README.md` for the full table): CRUD for personas and
 skills, revision history (`GET /agents/:id/revisions`), persona export
-(all formats, at a referenced revision) and import. Any caller may
-read, create, update and delete; mutations are audit-logged under the
+(all formats, at a referenced revision) and import. Assets carry a
+`scope` (`global`, or `workspace` with a `workspaceId`); the active
+workspace (`X-Workspace-Id`) confines reads/writes to global plus that
+workspace's assets, and `POST /agents/:id/clone` /
+`POST /skills/:id/clone` copy a global asset into a workspace as an
+independent clone with provenance. Workspaces themselves (CRUD,
+instructions, knowledge, safe deletion) live under `/workspaces` — see
+[`workspaces.md`](workspaces.md). Mutations are audit-logged under the
 caller's self-declared username.
 
 MCP: management tools (`list_agents`, `get_agent`, `create_agent`,

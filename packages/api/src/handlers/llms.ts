@@ -73,10 +73,57 @@ getting-started skill before doing other work:
   continue with these llms.txt instructions directly — they summarise the
   same rules. Everything below still applies.
 
+## Workspaces: global vs workspace-scoped assets
+
+Personas and skills are either **global** (the shared library, available
+everywhere) or **workspace**-scoped to exactly one workspace (a business,
+client, project or department context). Your connection may carry an active
+workspace — the \`X-Workspace-Id\` header over HTTP, or
+\`AGENTPERSONAHUB_WORKSPACE_ID\` over stdio. Call
+\`get_active_workspace\` to see which context you are in; use
+\`select_workspace\` (or set \`X-Workspace-Id\` on a stateless HTTP connection)
+to switch to a workspace:
+
+- Operating globally (no active workspace): you see global assets only, and
+  receive no workspace instructions or knowledge. \`get_active_workspace\`
+  reports \`activeWorkspaceId: null\`; treat that as the signal to select a
+  workspace before workspace-scoped work.
+- Operating in a workspace: you see global assets plus that workspace's
+  assets, and \`get_workspace_context\` returns its instructions and
+  knowledge. You can never read another workspace's assets or knowledge,
+  even by guessing ids/slugs — the server confines every tool call to your
+  connection's context.
+- New personas/skills default to your active workspace (global when there
+  is none); pass \`scope\`/\`workspaceId\` to create_agent/create_skill only
+  to deliberately choose another valid destination.
+- To customise a global asset for a workspace, clone it:
+  \`clone_agent\` / \`clone_skill\` (destination defaults to your active
+  workspace) create an independent copy with \`sourceAssetId\`,
+  \`sourceVersion\` and \`clonedAt\` provenance. Edit the clone freely —
+  the global original is untouched, and later global changes do **not**
+  flow into existing clones (there is no automatic sync).
+- \`select_workspace\` validates the destination and returns its instructions
+  and knowledge (and switches the current stdio MCP session to it). For
+  stateless HTTP MCP, set the \`X-Workspace-Id\` header on every request for a
+  persistent connection context; a tool-based selection applies only to that
+  request.
+- Workspace context is separate from persona/skill definitions: it never
+  modifies canonical personas or skills.
+- Manage workspaces with \`list_workspaces\` / \`get_workspace\` /
+  \`create_workspace\` / \`update_workspace\` / \`delete_workspace\`
+  (deletion requires \`confirm: true\`, plus \`cascade: true\` while the
+  workspace holds assets — they are deleted with it, never promoted to
+  global) and knowledge with \`list_workspace_knowledge\` /
+  \`get_workspace_knowledge\` / \`create_workspace_knowledge\` /
+  \`update_workspace_knowledge\` / \`delete_workspace_knowledge\`.
+  REST equivalents live under \`/workspaces\` with the same semantics.
+
 ## Workflow
 
-1. Discover: \`list_agents\` / \`list_skills\` (all items by default;
-   \`scope: "mine"\` for items created with your username), then
+1. Discover: \`list_agents\` / \`list_skills\` (all available items by
+   default — global plus your active workspace's;
+   \`scope: "mine"\` for items created with your username;
+   \`scopeKind: "global"|"workspace"\` to filter), then
    \`get_agent\` / \`get_skill\` to read an item.
 2. Use: read a persona or skill with get_agent / get_skill and follow it.
    For a persona, also read its skills with get_skill (listed on its
@@ -138,10 +185,17 @@ Distribution is read-only.
 ## Tools reference
 
 Personas: list_agents, get_agent, create_agent, update_agent, delete_agent,
-get_agent_persona, import_agent_persona,
+get_agent_persona, import_agent_persona, clone_agent,
 list_personas, search_personas, get_persona, get_persona_file,
 get_persona_bundle.
-Skills: list_skills, get_skill, create_skill, update_skill, delete_skill.
+Skills: list_skills, get_skill, create_skill, update_skill, delete_skill,
+clone_skill.
+Workspaces: get_active_workspace, select_workspace, list_workspaces,
+get_workspace, create_workspace, update_workspace, delete_workspace,
+get_workspace_context,
+list_workspace_knowledge, get_workspace_knowledge,
+create_workspace_knowledge, update_workspace_knowledge,
+delete_workspace_knowledge.
 
 Everything created or changed through MCP is immediately visible over REST
 and in the web UI, and vice versa. The audit log at GET /audit shows who

@@ -17,6 +17,7 @@ export function createAuditRoutes(registry: Registry): Hono {
       : 100
     const entityTypeRaw = c.req.query('entityType')
     const entityType = entityTypeRaw === 'agent' || entityTypeRaw === 'skill'
+      || entityTypeRaw === 'workspace' || entityTypeRaw === 'knowledge'
       ? entityTypeRaw
       : undefined
     const entries = await registry.listAuditEntries({

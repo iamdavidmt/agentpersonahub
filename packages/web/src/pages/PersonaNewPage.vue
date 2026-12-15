@@ -1,13 +1,35 @@
 <script setup lang="ts">
+import { ref, onMounted } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
-import { api } from '@/api/client.js'
+import { api, currentWorkspaceId, setWorkspaceId } from '@/api/client.js'
 import PersonaEditorForm from '@/components/PersonaEditorForm.vue'
+import { fetchWorkspaces } from '@/lib/workspace.js'
 import type { AgentEditorPayload } from '@/lib/persona.js'
+import type { Workspace } from '@agenthub/shared'
 
 const router = useRouter()
+const workspaces = ref<Workspace[]>([])
+// Default destination: the active workspace, else the global library.
+const destination = ref(currentWorkspaceId())
+
+function onDestinationChange(): void {
+  // Keep the session context in step with the deliberate destination.
+  setWorkspaceId(destination.value)
+}
+
+onMounted(async () => {
+  workspaces.value = await fetchWorkspaces()
+  if (destination.value && !workspaces.value.some((w) => w.id === destination.value)) {
+    destination.value = ''
+  }
+})
 
 async function create(payload: AgentEditorPayload): Promise<void> {
-  await api.post('/agents', payload)
+  await api.post('/agents', {
+    ...payload,
+    scope: destination.value ? 'workspace' : 'global',
+    workspaceId: destination.value || undefined,
+  })
   await router.push('/my-personas')
 }
 </script>
@@ -22,6 +44,22 @@ async function create(payload: AgentEditorPayload): Promise<void> {
       A persona is who it serves and how it behaves — skills and tools attach
       separately. Created under your username and recorded in the audit log.
     </p>
+    <label class="mt-4 block max-w-sm">
+      <span class="text-xs font-medium text-muted-foreground">Destination</span>
+      <select
+        v-model="destination"
+        data-testid="persona-destination"
+        aria-label="Save persona to"
+        class="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+        @change="onDestinationChange"
+      >
+        <option value="">Global library</option>
+        <option v-for="ws in workspaces" :key="ws.id" :value="ws.id">{{ ws.name }}</option>
+      </select>
+      <span class="mt-1 block text-xs text-muted-foreground">
+        {{ destination ? 'This persona will belong to the selected workspace only.' : 'This persona will be available everywhere.' }}
+      </span>
+    </label>
     <div class="mt-6">
       <PersonaEditorForm
         title="Create a new persona"

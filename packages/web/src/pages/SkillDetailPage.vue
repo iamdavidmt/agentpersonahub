@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute, RouterLink } from 'vue-router'
-import { api } from '@/api/client.js'
-import type { Skill } from '@agenthub/shared'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
+import { api, currentWorkspaceId, setWorkspaceId } from '@/api/client.js'
+import { fetchWorkspaces, scopeLabel, workspaceNameMap } from '@/lib/workspace.js'
+import type { Skill, Workspace } from '@agenthub/shared'
 
 const route = useRoute()
+const router = useRouter()
 const skill = ref<Skill | null>(null)
 const revisions = ref<Array<{ revision: number; createdAt?: string; username?: string }>>([])
 const error = ref('')
@@ -39,6 +41,35 @@ function revisionTitle(n: number): string | undefined {
   return `Saved ${rev.createdAt}${rev.username ? ` by ${rev.username}` : ''}`
 }
 
+// ── Scope + clone-to-workspace ───────────────────────────────────────────────
+const workspaces = ref<Workspace[]>([])
+const cloneWorkspaceId = ref(currentWorkspaceId())
+const cloneName = ref('')
+const cloneBusy = ref(false)
+const cloneError = ref('')
+const scopeText = computed(() =>
+  skill.value ? scopeLabel(skill.value, workspaceNameMap(workspaces.value)) : '',
+)
+const isGlobalSkill = computed(() => !skill.value || skill.value.scope !== 'workspace')
+
+async function cloneToWorkspace(): Promise<void> {
+  if (!skill.value || !cloneWorkspaceId.value) return
+  cloneBusy.value = true
+  cloneError.value = ''
+  try {
+    setWorkspaceId(cloneWorkspaceId.value)
+    const cloned = await api.post<Skill>(`/skills/${skill.value.id}/clone`, {
+      workspaceId: cloneWorkspaceId.value,
+      ...(cloneName.value.trim() ? { name: cloneName.value.trim() } : {}),
+    })
+    await router.push(`/skills/${cloned.username}/${cloned.slug}`)
+  } catch {
+    cloneError.value = 'Could not clone this skill into that workspace.'
+  } finally {
+    cloneBusy.value = false
+  }
+}
+
 async function loadSkill(): Promise<void> {
   const username = String(route.params['username'])
   const slug = String(route.params['skillSlug'])
@@ -65,6 +96,7 @@ async function loadSkill(): Promise<void> {
 
 onMounted(() => {
   void loadSkill()
+  void fetchWorkspaces().then((ws) => { workspaces.value = ws })
 })
 
 // Same component instance serves every revision URL: reload when the
@@ -82,6 +114,7 @@ watch(
       <h1 class="text-3xl font-bold tracking-tight">{{ skill.name }}</h1>
       <p class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
         <RouterLink :to="`/${skill.username}`" class="font-medium text-foreground hover:text-primary">@{{ skill.username }}</RouterLink>
+        <span data-testid="scope-label" class="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-foreground">{{ scopeText }}</span>
         <span v-if="skill.licence" class="font-mono">{{ skill.licence }}</span>
         <span v-if="skill.revision !== undefined" class="font-mono">
           Revision {{ skill.revision }}
@@ -119,6 +152,47 @@ watch(
         Latest is revision {{ latestRevision }}:
         <RouterLink :to="revisionPath('latest')" class="font-medium text-primary hover:underline">view latest</RouterLink>
       </div>
+
+      <div
+        v-if="skill.sourceAssetId"
+        data-testid="clone-provenance"
+        class="mt-5 rounded-md border border-border bg-muted/50 px-4 py-3 text-sm"
+      >
+        Cloned from a global skill (source revision {{ skill.sourceVersion ?? '?' }}{{ skill.clonedAt ? `, cloned ${skill.clonedAt}` : '' }}).
+        This copy evolves independently — edits here never change the original.
+      </div>
+
+      <section
+        v-if="isGlobalSkill"
+        data-testid="clone-panel"
+        class="mt-5 rounded-md border border-border px-4 py-3 text-sm"
+        aria-label="Clone to workspace"
+      >
+        <h2 class="font-semibold">Clone to workspace</h2>
+        <p class="mt-1 text-muted-foreground">
+          Create an independent copy of this global skill inside a workspace, then
+          customise it there without changing the global original.
+        </p>
+        <form v-if="workspaces.length" class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="cloneToWorkspace">
+          <label class="block">
+            <span class="text-xs font-medium text-muted-foreground">Destination workspace</span>
+            <select v-model="cloneWorkspaceId" data-testid="clone-workspace" aria-label="Clone destination workspace" class="mt-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm">
+              <option v-for="ws in workspaces" :key="ws.id" :value="ws.id">{{ ws.name }}</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-xs font-medium text-muted-foreground">Copy name (optional)</span>
+            <input v-model="cloneName" data-testid="clone-name" :placeholder="skill.name" class="mt-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm" />
+          </label>
+          <button type="submit" data-action="clone-to-workspace" :disabled="cloneBusy || !cloneWorkspaceId" class="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+            {{ cloneBusy ? 'Cloning…' : 'Clone to workspace' }}
+          </button>
+        </form>
+        <p v-else class="mt-2 text-muted-foreground">
+          No workspaces yet — <RouterLink to="/workspaces" class="font-medium text-primary hover:underline">create one</RouterLink> to clone this skill into it.
+        </p>
+        <p v-if="cloneError" class="mt-2 text-destructive">{{ cloneError }}</p>
+      </section>
 
       <p class="mt-4 text-muted-foreground">{{ skill.description }}</p>
 

@@ -30,6 +30,18 @@ import { AGENTHUB_MCP_SKILL_HANDLE } from '@agenthub/shared'
           <RouterLink to="/audit" class="font-medium text-primary hover:underline">audit log</RouterLink>
           under it.
         </p>
+        <p>
+          Workspaces follow the same pattern: a connection (or the web UI's workspace
+          selector) declares an active workspace with the
+          <span class="font-mono text-xs">X-Workspace-Id</span> header. The server validates it and
+          confines that caller's discovery, reads and delivered context to global assets
+          plus that workspace's — workspace personas, skills and knowledge are never served
+          to a global or other-workspace caller. The <span class="font-mono text-xs">get_workspace_context</span>
+          (MCP) / <span class="font-mono text-xs">GET /workspaces/:id/context</span> (REST) returns the
+          active workspace's instructions and knowledge, and
+          <span class="font-mono text-xs">clone_agent</span> / <span class="font-mono text-xs">clone_skill</span>
+          copy a global asset into a workspace as an independently editable copy.
+        </p>
       </div>
     </section>
 

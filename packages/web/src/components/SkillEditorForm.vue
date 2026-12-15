@@ -7,6 +7,8 @@ export interface SkillEditorPayload {
   description: string
   instructions?: string | undefined
   tags: string[]
+  scope?: 'global' | 'workspace' | undefined
+  workspaceId?: string | undefined
 }
 
 const props = withDefaults(defineProps<{

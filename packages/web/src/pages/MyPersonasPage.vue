@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '@/api/client.js'
+import { fetchWorkspaces, scopeLabel, workspaceNameMap } from '@/lib/workspace.js'
 import { useModalDialog } from '@/lib/dialog.js'
 import { agentSkills } from '@/lib/persona.js'
 import {
@@ -15,6 +16,7 @@ type SortMode = 'updated' | 'name' | 'created'
 const agents = ref<Agent[]>([])
 const loading = ref(true)
 const error = ref('')
+const workspaceNames = ref<Map<string, string>>(new Map())
 
 const showImport = ref(false)
 const importDialog = ref<HTMLDialogElement | null>(null)
@@ -167,7 +169,10 @@ function formatDate(value: string): string {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-onMounted(load)
+onMounted(async () => {
+  workspaceNames.value = workspaceNameMap(await fetchWorkspaces())
+  await load()
+})
 </script>
 
 <template>
@@ -279,6 +284,7 @@ onMounted(load)
               </div>
               <p class="mt-1 max-w-prose text-sm text-muted-foreground line-clamp-2">{{ agent.description }}</p>
               <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <span data-testid="scope-label" class="rounded-full border border-border px-1.5 py-0.5 font-medium text-foreground">{{ scopeLabel(agent, workspaceNames) }}</span>
                 <span v-if="agent.username">@{{ agent.username }}</span>
                 <span v-if="agent.licence" class="font-mono">{{ agent.licence }}</span>
                 <span v-if="agent.revision !== undefined" class="font-mono">rev {{ agent.revision }}</span>

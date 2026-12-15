@@ -38,4 +38,18 @@ export const keys = {
     pk: () => 'AUDIT',
     sk: (createdAt: string, id: string) => `${createdAt}#${id}`,
   },
+
+  workspace: {
+    pk: (workspaceId: string) => `WORKSPACE#${workspaceId}`,
+    sk: () => '#META',
+    gsi1pk: (workspaceId: string) => `WORKSPACE#${workspaceId}`,
+    gsi1sk: () => '#META',
+  },
+
+  workspaceKnowledge: {
+    pk: (workspaceId: string) => `WORKSPACE#${workspaceId}`,
+    sk: (documentId: string) => `KNOWLEDGE#${documentId}`,
+    gsi1pk: (documentId: string) => `KNOWLEDGE#${documentId}`,
+    gsi1sk: () => '#META',
+  },
 }

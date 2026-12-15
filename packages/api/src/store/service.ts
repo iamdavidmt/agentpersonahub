@@ -35,6 +35,7 @@ export function buildCreatedAgent(
   slug: string,
   id: string,
   ts: string,
+  scopeFields: { scope?: 'global' | 'workspace'; workspaceId?: string } = { scope: 'global' },
 ): Agent {
   const canonicalSkills = input.skills !== undefined
     ? canonicalRequiredSkills(input.skills)
@@ -55,6 +56,8 @@ export function buildCreatedAgent(
     ...(input.category !== undefined ? { category: input.category } : {}),
     ...(input.supportedRuntimes !== undefined ? { supportedRuntimes: [...input.supportedRuntimes] } : {}),
     ...(input.licence !== undefined ? { licence: input.licence } : {}),
+    scope: scopeFields.scope ?? 'global',
+    ...(scopeFields.workspaceId ? { workspaceId: scopeFields.workspaceId } : {}),
     revision: 1,
     createdAt: ts,
     updatedAt: ts,
@@ -67,6 +70,7 @@ export function buildCreatedSkill(
   slug: string,
   id: string,
   ts: string,
+  scopeFields: { scope?: 'global' | 'workspace'; workspaceId?: string } = { scope: 'global' },
 ): Skill {
   return {
     id,
@@ -79,6 +83,8 @@ export function buildCreatedSkill(
     ...(input.category !== undefined ? { category: input.category } : {}),
     ...(input.compatibilityNotes !== undefined ? { compatibilityNotes: input.compatibilityNotes } : {}),
     ...(input.licence !== undefined ? { licence: input.licence } : {}),
+    scope: scopeFields.scope ?? 'global',
+    ...(scopeFields.workspaceId ? { workspaceId: scopeFields.workspaceId } : {}),
     revision: 1,
     createdAt: ts,
     updatedAt: ts,
@@ -114,6 +120,9 @@ export function applyAgentPatch(
     tags: patch.tags ? [...patch.tags] : current.tags,
     updatedAt: ts,
   }
+  // Ownership never moves via a content patch: scope/provenance are pinned
+  // to the stored record (the service rejects scope changes before this).
+  applyScopeFields(updated, current)
   if (patch.persona !== undefined) {
     updated.persona = canonicalPersona(patch.persona, patch.name ?? current.name)
   }
@@ -158,6 +167,7 @@ export function applySkillPatch(
     tags: patch.tags ? [...patch.tags] : current.tags,
     updatedAt: ts,
   }
+  applyScopeFields(updated, current)
   const changed = fieldsChanged(current, updated, SKILL_CONTENT_FIELDS)
   if (changed) {
     updated.revision = (current.revision ?? 0) + 1
@@ -169,11 +179,64 @@ export function applySkillPatch(
   return { updated, changed }
 }
 
+// ─── Scope helpers ───────────────────────────────────────────────────────────
+
+/** Effective scope: legacy records without `scope` are global. */
+export function assetScopeOf(asset: { scope?: string; workspaceId?: string }): 'global' | 'workspace' {
+  return asset.scope === 'workspace' && asset.workspaceId ? 'workspace' : 'global'
+}
+
+/** Pins ownership/provenance fields on `target` to those stored on `source`. */
+export function applyScopeFields(
+  target: { scope?: 'global' | 'workspace'; workspaceId?: string; sourceAssetId?: string; sourceVersion?: number; clonedAt?: string },
+  source: { scope?: 'global' | 'workspace'; workspaceId?: string; sourceAssetId?: string; sourceVersion?: number; clonedAt?: string },
+): void {
+  if (assetScopeOf(source) === 'workspace') {
+    target.scope = 'workspace'
+    target.workspaceId = source.workspaceId!
+  } else {
+    target.scope = 'global'
+    delete target.workspaceId
+  }
+  if (source.sourceAssetId !== undefined) target.sourceAssetId = source.sourceAssetId
+  else delete target.sourceAssetId
+  if (source.sourceVersion !== undefined) target.sourceVersion = source.sourceVersion
+  else delete target.sourceVersion
+  if (source.clonedAt !== undefined) target.clonedAt = source.clonedAt
+  else delete target.clonedAt
+}
+
+function scopeFilter<T extends { scope?: string; workspaceId?: string }>(
+  items: T[],
+  filter: { scopeKind?: string | undefined; workspaceId?: string | undefined; activeWorkspaceId?: string | undefined },
+): T[] {
+  const active = filter.activeWorkspaceId
+  if (filter.workspaceId) {
+    return items.filter((a) => assetScopeOf(a) === 'workspace' && a.workspaceId === filter.workspaceId)
+  }
+  if (filter.scopeKind === 'global') return items.filter((a) => assetScopeOf(a) === 'global')
+  if (filter.scopeKind === 'workspace') {
+    return active ? items.filter((a) => assetScopeOf(a) === 'workspace' && a.workspaceId === active) : []
+  }
+  if (filter.scopeKind === 'available' || active) {
+    // Workspace assets are first within an active workspace so agents select
+    // project-specific content before the shared global library.
+    return items
+      .filter(
+        (a) => assetScopeOf(a) === 'global' || (active !== undefined && a.workspaceId === active),
+      )
+      .sort((a, b) => Number(assetScopeOf(b) === 'workspace') - Number(assetScopeOf(a) === 'workspace'))
+  }
+  // Default (no workspace context): the global library only. Legacy records
+  // are global, so pre-workspace listings are unchanged.
+  return items.filter((a) => assetScopeOf(a) === 'global')
+}
+
 // ─── List filtering ──────────────────────────────────────────────────────────
 // `username` in a filter selects a creator's items.
 
 export function filterAgents(agents: Agent[], filter: AgentListFilter): Agent[] {
-  let out = agents
+  let out = scopeFilter(agents, filter)
   if (filter.username) out = out.filter((a) => a.username === filter.username)
   if (filter.tag) out = out.filter((a) => a.tags.includes(filter.tag!))
   if (filter.category) out = out.filter((a) => a.category === filter.category)
@@ -187,11 +250,13 @@ export function filterAgents(agents: Agent[], filter: AgentListFilter): Agent[] 
         || a.username.toLowerCase().includes(q),
     )
   }
-  return [...out].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return [...out].sort((a, b) =>
+    Number(assetScopeOf(b) === 'workspace') - Number(assetScopeOf(a) === 'workspace')
+    || b.createdAt.localeCompare(a.createdAt))
 }
 
 export function filterSkills(skills: Skill[], filter: SkillListFilter): Skill[] {
-  let out = skills
+  let out = scopeFilter(skills, filter)
   if (filter.username) out = out.filter((s) => s.username === filter.username)
   if (filter.tag) out = out.filter((s) => s.tags.includes(filter.tag!))
   if (filter.category) out = out.filter((s) => s.category === filter.category)
@@ -205,5 +270,7 @@ export function filterSkills(skills: Skill[], filter: SkillListFilter): Skill[] 
         || s.username.toLowerCase().includes(q),
     )
   }
-  return [...out].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return [...out].sort((a, b) =>
+    Number(assetScopeOf(b) === 'workspace') - Number(assetScopeOf(a) === 'workspace')
+    || b.createdAt.localeCompare(a.createdAt))
 }

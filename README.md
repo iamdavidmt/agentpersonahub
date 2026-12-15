@@ -193,7 +193,9 @@ Local mode specifics:
   field (stored in localStorage, default `localdev`). Items are stamped with
   their creator username and every mutation is appended to the audit log
   (`GET /audit`, web UI at `/audit`) under the caller username. It is
-  attribution only: anyone can read and change any item.
+  attribution only. Workspace scope (`X-Workspace-Id`, validated
+  server-side) additionally confines each caller to global assets plus
+  its active workspace's — see [`docs/workspaces.md`](docs/workspaces.md).
 
 Run services individually:
 
@@ -242,6 +244,11 @@ Tools exposed:
 | `create_skill` | Create a reusable skill stamped with the caller username as creator |
 | `update_skill` | Update a skill (versioned on save, like personas; audit-logged) |
 | `delete_skill` | Delete a skill (audit-logged) |
+| `clone_agent` / `clone_skill` | Clone a global asset into a workspace as an independent copy (with `sourceAssetId`/`sourceVersion`/`clonedAt` provenance) |
+| `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace` | Manage workspaces (deletion needs `confirm`, plus `cascade` while non-empty) |
+| `get_active_workspace` / `select_workspace` | Discover the current workspace context, or validate and switch to another workspace (stdio session; HTTP selection applies to the current request — use `X-Workspace-Id` for persistence) |
+| `get_workspace_context` | The active workspace's instructions + knowledge — only inside that workspace |
+| `list_workspace_knowledge`, `get_workspace_knowledge`, `create_workspace_knowledge`, `update_workspace_knowledge`, `delete_workspace_knowledge` | Workspace knowledge documents (Markdown), confined to their workspace |
 
 **Agent instructions:** `GET /llms.txt` on the API serves plain-text
 instructions an AI agent can follow to connect and use this MCP server.
@@ -270,8 +277,18 @@ and prompts (`get_started`, `load_persona`) — see
 [`docs/persona-spec.md`](docs/persona-spec.md#6-mcp-distribution).
 
 Everything created through MCP is immediately visible in the web UI and REST
-API (same registry), and vice versa. There is no private/public distinction:
-every item is returned by listings and by-slug lookups alike.
+API (same registry), and vice versa.
+
+**Workspaces:** personas and skills are either **global** (the shared
+library) or scoped to one **workspace** (a business/project context). A
+connection's active workspace (`X-Workspace-Id` header over HTTP MCP/REST,
+`AGENTPERSONAHUB_WORKSPACE_ID` over stdio) confines discovery and reads to
+global assets plus that workspace's — never another workspace's, even by id —
+and `get_active_workspace` / `select_workspace` make workspace context
+discoverable and switchable. `get_workspace_context` delivers its instructions
+and knowledge only inside it. Cloning a global asset into a workspace (`clone_agent` /
+`clone_skill`) makes an independent, editable copy; there is no automatic
+sync back. See [`docs/workspaces.md`](docs/workspaces.md).
 
 ### Example MCP client configuration
 
@@ -336,8 +353,13 @@ dev use `http://localhost:3001/<path>`.
 | `GET /` | Service info (including MCP path and username header) |
 | `GET /health` | `{ "status": "ok", "version": "…" }` |
 | `GET /version` | Running version + deployment mode (`single`/`compose`/`host`) — shown in the web UI footer |
-| `GET /agents?search=&tag=&category=` | Personas |
+| `GET /agents?search=&tag=&category=&scopeKind=global\|workspace\|available` | Personas available in the active workspace (`X-Workspace-Id`): global plus that workspace's by default |
 | `GET /agents?scope=mine` | Items created with the caller's `X-Username` |
+| `POST /agents/:id/clone` / `POST /skills/:id/clone` | Clone a global asset into a workspace (`{workspaceId, name?}`) as an independent copy with provenance |
+| `GET/POST /workspaces`, `GET/PUT/DELETE /workspaces/:id` | Workspace CRUD (delete needs `?confirm=true`, plus `&cascade=true` while non-empty) |
+| `GET /workspaces/:id/overview` | A workspace's own personas, skills and knowledge with counts |
+| `GET /workspaces/:id/context` | Instructions + knowledge — only with `X-Workspace-Id: :id` |
+| `GET/POST /workspaces/:id/knowledge`, `GET/PUT/DELETE /workspaces/:id/knowledge/:documentId` | Workspace knowledge documents (reads confined to that workspace) |
 | `GET /agents/:username/:slug` | Persona detail (latest revision) |
 | `GET /agents/:username/:slug/:revisionRef` | Persona at a referenced revision: `latest` or a revision number (e.g. `/2`, `/v2`) |
 | `GET /skills/:username/:slug/:revisionRef` | Skill at a referenced revision (same) |

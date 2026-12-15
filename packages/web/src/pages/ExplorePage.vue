@@ -1,18 +1,22 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { api } from '@/api/client.js'
 import PersonaCard from '@/components/PersonaCard.vue'
 import SkillCard from '@/components/SkillCard.vue'
-import type { Agent, Skill } from '@agenthub/shared'
+import { fetchWorkspaces, workspaceNameMap } from '@/lib/workspace.js'
+import type { Agent, Skill, Workspace } from '@agenthub/shared'
 
 const agents = ref<Agent[]>([])
 const skills = ref<Skill[]>([])
+const workspaces = ref<Workspace[]>([])
+const workspaceNames = computed(() => workspaceNameMap(workspaces.value))
 const error = ref('')
 
 onMounted(async () => {
   try {
     agents.value = await api.get<Agent[]>('/agents')
     skills.value = await api.get<Skill[]>('/skills')
+    workspaces.value = await fetchWorkspaces()
   } catch {
     error.value = 'Could not reach the API. Is `pnpm dev` running?'
   }
@@ -28,12 +32,12 @@ onMounted(async () => {
     <template v-else>
       <h2 class="mt-10 text-xl font-semibold">Personas</h2>
       <div class="mt-3 border-t border-border">
-        <PersonaCard v-for="agent in agents" :key="agent.id" :agent="agent" />
+        <PersonaCard v-for="agent in agents" :key="agent.id" :agent="agent" :workspace-name="agent.workspaceId ? workspaceNames.get(agent.workspaceId) : undefined" />
       </div>
 
       <h2 class="mt-12 text-xl font-semibold">Skills</h2>
       <div class="mt-3 border-t border-border">
-        <SkillCard v-for="skill in skills" :key="skill.id" :skill="skill" />
+        <SkillCard v-for="skill in skills" :key="skill.id" :skill="skill" :workspace-name="skill.workspaceId ? workspaceNames.get(skill.workspaceId) : undefined" />
       </div>
     </template>
   </div>

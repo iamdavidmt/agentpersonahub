@@ -168,9 +168,62 @@ export interface RequiredSkillRef {
   name?: string
 }
 
+// ─── Workspaces and asset scope ──────────────────────────────────────────────
+// A workspace is the context in which agents operate (a business, client,
+// project or department). Personas and skills are either **global** (the
+// shared library, available everywhere) or **workspace**-scoped to exactly
+// one workspace. Records stored before scoping existed have no `scope` and
+// read as global. See docs/workspaces.md.
+
+export type AssetScope = 'global' | 'workspace'
+
+export interface Workspace {
+  id: string
+  name: string
+  description?: string
+  /** General instructions for all agents operating in this workspace. */
+  instructions?: string
+  /** Optional icon/visual identifier (initials, emoji, …). */
+  icon?: string
+  /** Creator username, self-declared by the caller (audit attribution only). */
+  username: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** A Markdown knowledge document belonging to exactly one workspace. */
+export interface WorkspaceKnowledgeDocument {
+  id: string
+  workspaceId: string
+  title: string
+  /** Markdown content. */
+  content: string
+  /** Creator username, self-declared by the caller (audit attribution only). */
+  username: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** Clone provenance + ownership fields shared by personas and skills. */
+export interface AssetScopeFields {
+  /**
+   * Ownership scope. Absent on records stored before scoping existed —
+   * those read as `'global'` (see `assetScopeOf` in the API registry).
+   */
+  scope?: AssetScope
+  /** Owning workspace id; only present when `scope` is `'workspace'`. */
+  workspaceId?: string
+  /** For clones: the source asset's id. */
+  sourceAssetId?: string
+  /** For clones: the source asset's revision at clone time. */
+  sourceVersion?: number
+  /** For clones: when the copy was made (ISO timestamp). */
+  clonedAt?: string
+}
+
 // ─── Agent ───────────────────────────────────────────────────────────────────
 
-export interface Agent {
+export interface Agent extends AssetScopeFields {
   id: string
   slug: string
   /** Creator username, self-declared by the caller (audit attribution only). */
@@ -205,7 +258,7 @@ export interface Agent {
 export type RevisionRef = number | 'latest'
 
 /** Immutable snapshot of an agent taken on every content-changing save. */
-export interface AgentRevision {
+export interface AgentRevision extends AssetScopeFields {
   agentId: string
   revision: number
   /** Slug under this revision (renames change the live slug; snapshots keep theirs). */
@@ -229,7 +282,7 @@ export interface AgentRevision {
 
 // ─── Skill ───────────────────────────────────────────────────────────────────
 
-export interface Skill {
+export interface Skill extends AssetScopeFields {
   id: string
   slug: string
   /** Creator username, self-declared by the caller (audit attribution only). */
@@ -248,7 +301,7 @@ export interface Skill {
 }
 
 /** Immutable snapshot of a skill taken on every content-changing save. */
-export interface SkillRevision {
+export interface SkillRevision extends AssetScopeFields {
   skillId: string
   revision: number
   /** Slug under this revision (renames change the live slug; snapshots keep theirs). */
@@ -273,16 +326,26 @@ export type AuditAction =
   | 'agent.create'
   | 'agent.update'
   | 'agent.delete'
+  | 'agent.clone'
   | 'skill.create'
   | 'skill.update'
   | 'skill.delete'
+  | 'skill.clone'
+  | 'workspace.create'
+  | 'workspace.update'
+  | 'workspace.delete'
+  | 'knowledge.create'
+  | 'knowledge.update'
+  | 'knowledge.delete'
+
+export type AuditEntityType = 'agent' | 'skill' | 'workspace' | 'knowledge'
 
 export interface AuditLogEntry {
   id: string
   /** Username the acting caller identified as. */
   username: string
   action: AuditAction
-  entityType: 'agent' | 'skill'
+  entityType: AuditEntityType
   entityId: string
   entitySlug?: string
   /** Creator username of the affected item (for linking), when known. */

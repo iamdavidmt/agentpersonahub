@@ -13,10 +13,14 @@ design system is in [`design.md`](design.md).
 Identity in this system is a self-declared `username` (`X-Username`
 header over REST/HTTP MCP, `AGENTPERSONAHUB_USERNAME` (legacy `AGENTHUB_USERNAME` accepted) over stdio MCP), stamped
 on created items and recorded with every mutation in the audit log
-(`GET /audit`). There are no user accounts, no authentication, and no
-private/public visibility distinction: anyone who can reach the API can
-read and change any item. Publishing, published versions and forking do
-not exist — items are versioned by content-changing saves (see §4).
+(`GET /audit`). There are no user accounts and no authentication.
+Ownership is by **scope**: personas and skills are either global (readable
+by any caller) or belong to one **workspace**, served only inside that
+workspace's validated context (`X-Workspace-Id` header / connection
+workspace) — see [`workspaces.md`](workspaces.md). Publishing, published
+versions and forking do not exist — items are versioned by
+content-changing saves (see §4); cloning a global asset into a workspace
+creates an independent copy with provenance, not a fork relationship.
 See `README.md` and `SECURITY.md`.
 
 
@@ -212,9 +216,13 @@ generated or overwritten, and no memory/runtime state is included.
 
 Read-only distribution surface, alongside the management tools
 (`create_*`/`update_*`/`delete_*`, `get_agent_persona`,
-`import_agent_persona`). There is no visibility distinction and no
-authentication: every persona is readable by any caller (see
-`SECURITY.md`). The caller is identified by the self-declared username
+`import_agent_persona`, `clone_agent`/`clone_skill`, and the workspace
+tools `list_workspaces`…`delete_workspace_knowledge`). Distribution is
+confined to the connection's workspace context: global personas plus the
+active workspace's (`X-Workspace-Id` header over HTTP,
+`AGENTPERSONAHUB_WORKSPACE_ID` over stdio) — another workspace's persona
+is not found even by id. There is no authentication (see `SECURITY.md`).
+The caller is identified by the self-declared username
 on the connection (`X-Username` header over HTTP, `AGENTPERSONAHUB_USERNAME` (legacy `AGENTHUB_USERNAME` accepted)
 over stdio).
 
@@ -252,11 +260,16 @@ of this for agents that don't know AgentHub yet.)
 
 - Read-only distribution tools/resources/prompts; writes go through the
   agent/skill tools and REST endpoints above.
-- There is no authentication or visibility enforcement by design:
-  callers self-declare a username (`X-Username`), every item is readable
-  and changeable by any caller, and every mutation is recorded in the
-  audit log under the caller's username (`GET /audit`). Do not expose an
-  instance to an untrusted network — see `SECURITY.md`.
+- There is no authentication by design: callers self-declare a username
+  (`X-Username`) for attribution. Workspace scope is a context boundary,
+  not a credential: the active workspace (`X-Workspace-Id`) is validated
+  server-side and enforced identically over REST and MCP, so a caller
+  operating globally or in workspace A cannot read workspace B's assets,
+  instructions or knowledge — but anyone who can reach the API can simply
+  declare a different workspace, exactly as with usernames. Every mutation
+  is recorded in the audit log under the caller's username (`GET /audit`).
+  Do not expose an instance to an untrusted network — see `SECURITY.md`
+  and [`workspaces.md`](workspaces.md).
 - File paths are validated (no absolute paths, backslashes, or `..`) in both
   the manifest validator and `get_persona_file`.
 - Bundles contain no credentials, tokens, internal IDs beyond the public

@@ -9,7 +9,7 @@ import {
   type CopyInstructionsKind,
 } from '@/lib/persona.js'
 
-const props = defineProps<{ agent: Agent }>()
+const props = defineProps<{ agent: Agent; workspaceName?: string }>()
 const copied = ref(false)
 const open = ref(false)
 
@@ -41,6 +41,7 @@ function onFocusOut(event: FocusEvent): void {
       </div>
       <p class="mt-1 max-w-prose text-sm text-muted-foreground line-clamp-2">{{ agent.description }}</p>
       <div class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span data-testid="scope-label" class="rounded-full border border-border px-1.5 py-0.5 font-medium text-foreground">{{ agent.scope === 'workspace' ? (workspaceName ?? 'Workspace') : 'Global' }}</span>
         <span class="font-medium text-foreground">@{{ agent.username }}</span>
         <span v-if="agent.licence" class="font-mono">{{ agent.licence }}</span>
         <span v-for="tag in agent.tags" :key="tag">#{{ tag }}</span>

@@ -87,6 +87,9 @@ async function checkConnection(): Promise<void> {
       — it contains the full setup. There are no accounts: your agent identifies itself with an
       <span class="font-mono text-xs">X-Username</span> header (set yours in the nav's “Acting as”
       field), which is stamped on items it creates and recorded in the audit log.
+      To operate inside a workspace, your agent's connection can also send an
+      <span class="font-mono text-xs">X-Workspace-Id</span> header: it then sees global assets plus
+      that workspace's, and can fetch its instructions and knowledge — never another workspace's.
       On first connect, llms.txt also tells your agent to read the official
       <a :href="`/skills/${AGENTHUB_MCP_SKILL.username}/${AGENTHUB_MCP_SKILL.slug}`" class="font-medium text-primary hover:underline">{{ AGENTHUB_MCP_SKILL.name }}</a>
       skill (<span class="font-mono text-xs">{{ AGENTHUB_MCP_SKILL_HANDLE }}</span>) with
