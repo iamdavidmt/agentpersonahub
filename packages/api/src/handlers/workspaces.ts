@@ -33,7 +33,7 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
 
   // GET /workspaces — all workspaces with asset/knowledge counts.
   routes.get('/', async (c) => {
-    const active = workspaceContext(c).workspaceId
+    const active = (await workspaceContext(registry, c)).workspaceId
     const workspaces = await registry.listWorkspaces()
     const withCounts = await Promise.all(workspaces.map(async (ws) => {
       const overview = await registry.getWorkspaceOverview(ws.id)
@@ -70,7 +70,7 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
   routes.get('/:id', async (c) => {
     const ws = await registry.getWorkspaceById(c.req.param('id')!)
     if (!ws) return c.json({ code: 'NOT_FOUND', message: 'Workspace not found.' }, 404)
-    return c.json(visibleWorkspace(ws, workspaceContext(c).workspaceId))
+    return c.json(visibleWorkspace(ws, (await workspaceContext(registry, c)).workspaceId))
   })
 
   // PUT /workspaces/:id
@@ -113,12 +113,12 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
   routes.get('/:id/overview', async (c) => {
     const overview = await registry.getWorkspaceOverview(c.req.param('id')!)
     if (!overview) return c.json({ code: 'NOT_FOUND', message: 'Workspace not found.' }, 404)
-    return c.json({ ...overview, workspace: visibleWorkspace(overview.workspace, workspaceContext(c).workspaceId) })
+    return c.json({ ...overview, workspace: visibleWorkspace(overview.workspace, (await workspaceContext(registry, c)).workspaceId) })
   })
 
   // GET /workspaces/:id/context — instructions + knowledge, only inside this workspace.
   routes.get('/:id/context', async (c) => {
-    const ctx = await registry.getWorkspaceContext(c.req.param('id')!, workspaceContext(c))
+    const ctx = await registry.getWorkspaceContext(c.req.param('id')!, await workspaceContext(registry, c))
     if (!ctx) return c.json({ code: 'NOT_FOUND', message: 'Workspace context not found.' }, 404)
     return c.json(ctx)
   })
@@ -127,10 +127,10 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
 
   routes.get('/:id/knowledge', async (c) => {
     const ws = await registry.getWorkspaceById(c.req.param('id')!)
-    if (!ws || workspaceContext(c).workspaceId !== ws.id) {
+    if (!ws || (await workspaceContext(registry, c)).workspaceId !== ws.id) {
       return c.json({ code: 'NOT_FOUND', message: 'Workspace not found.' }, 404)
     }
-    return c.json(await registry.listKnowledgeDocuments(ws.id, workspaceContext(c)))
+    return c.json(await registry.listKnowledgeDocuments(ws.id, await workspaceContext(registry, c)))
   })
 
   routes.post('/:id/knowledge', async (c) => {
@@ -141,7 +141,7 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
       const doc = await registry.createKnowledgeDocument(callerUsername(c), c.req.param('id')!, {
         title,
         content: str(body, 'content') ?? '',
-      }, workspaceContext(c))
+      }, await workspaceContext(registry, c))
       return c.json(doc, 201)
     } catch (err) {
       if (err instanceof RegistryError) return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
@@ -150,7 +150,7 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
   })
 
   routes.get('/:id/knowledge/:documentId', async (c) => {
-    const doc = await registry.getKnowledgeDocumentById(c.req.param('documentId')!, workspaceContext(c))
+    const doc = await registry.getKnowledgeDocumentById(c.req.param('documentId')!, await workspaceContext(registry, c))
     if (!doc || doc.workspaceId !== c.req.param('id')) {
       return c.json({ code: 'NOT_FOUND', message: 'Knowledge document not found.' }, 404)
     }
@@ -163,7 +163,7 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
       const doc = await registry.updateKnowledgeDocument(c.req.param('documentId')!, callerUsername(c), {
         title: str(body, 'title'),
         content: str(body, 'content'),
-      }, workspaceContext(c))
+      }, await workspaceContext(registry, c))
       if (!doc || doc.workspaceId !== c.req.param('id')) {
         return c.json({ code: 'NOT_FOUND', message: 'Knowledge document not found.' }, 404)
       }
@@ -176,7 +176,7 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
 
   routes.delete('/:id/knowledge/:documentId', async (c) => {
     const ok = await registry.deleteKnowledgeDocument(
-      c.req.param('documentId')!, callerUsername(c), workspaceContext(c),
+      c.req.param('documentId')!, callerUsername(c), await workspaceContext(registry, c),
     )
     if (!ok) return c.json({ code: 'NOT_FOUND', message: 'Knowledge document not found.' }, 404)
     return c.json({ message: 'Knowledge document deleted.' })

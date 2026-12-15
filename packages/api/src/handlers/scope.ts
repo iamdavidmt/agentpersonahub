@@ -1,5 +1,5 @@
 import type { Context } from 'hono'
-import { RegistryError, type ScopeKind, type WorkspaceContext } from '../store/registry.js'
+import { RegistryError, type Registry, type ScopeKind, type WorkspaceContext } from '../store/registry.js'
 
 /** HTTP status for a registry error code. */
 export function errorStatus(code: string): number {
@@ -9,9 +9,12 @@ export function errorStatus(code: string): number {
 }
 
 /** The validated-context carrier for this request (active workspace header). */
-export function workspaceContext(c: Context): WorkspaceContext {
+export async function workspaceContext(registry: Registry, c: Context): Promise<WorkspaceContext> {
   const workspaceId = c.get('workspaceId') as string | undefined
-  return workspaceId ? { workspaceId } : {}
+  if (!workspaceId) return {}
+  const ws = await registry.getWorkspaceById(workspaceId)
+  if (!ws) throw new RegistryError('WORKSPACE_NOT_FOUND', `Workspace not found: ${workspaceId}`)
+  return { workspaceId }
 }
 
 export function callerUsername(c: Context): string {

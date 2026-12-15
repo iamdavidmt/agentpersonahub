@@ -219,9 +219,13 @@ function scopeFilter<T extends { scope?: string; workspaceId?: string }>(
     return active ? items.filter((a) => assetScopeOf(a) === 'workspace' && a.workspaceId === active) : []
   }
   if (filter.scopeKind === 'available' || active) {
-    return items.filter(
-      (a) => assetScopeOf(a) === 'global' || (active !== undefined && a.workspaceId === active),
-    )
+    // Workspace assets are first within an active workspace so agents select
+    // project-specific content before the shared global library.
+    return items
+      .filter(
+        (a) => assetScopeOf(a) === 'global' || (active !== undefined && a.workspaceId === active),
+      )
+      .sort((a, b) => Number(assetScopeOf(b) === 'workspace') - Number(assetScopeOf(a) === 'workspace'))
   }
   // Default (no workspace context): the global library only. Legacy records
   // are global, so pre-workspace listings are unchanged.
@@ -246,7 +250,9 @@ export function filterAgents(agents: Agent[], filter: AgentListFilter): Agent[] 
         || a.username.toLowerCase().includes(q),
     )
   }
-  return [...out].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return [...out].sort((a, b) =>
+    Number(assetScopeOf(b) === 'workspace') - Number(assetScopeOf(a) === 'workspace')
+    || b.createdAt.localeCompare(a.createdAt))
 }
 
 export function filterSkills(skills: Skill[], filter: SkillListFilter): Skill[] {
@@ -264,5 +270,7 @@ export function filterSkills(skills: Skill[], filter: SkillListFilter): Skill[] 
         || s.username.toLowerCase().includes(q),
     )
   }
-  return [...out].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return [...out].sort((a, b) =>
+    Number(assetScopeOf(b) === 'workspace') - Number(assetScopeOf(a) === 'workspace')
+    || b.createdAt.localeCompare(a.createdAt))
 }

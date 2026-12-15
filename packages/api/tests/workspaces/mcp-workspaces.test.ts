@@ -63,7 +63,7 @@ describe('Workspaces — MCP tools', () => {
     const { tools } = await client.listTools()
     const names = tools.map((t) => t.name)
     for (const name of [
-      'list_workspaces', 'get_workspace', 'create_workspace', 'update_workspace',
+      'get_active_workspace', 'select_workspace', 'list_workspaces', 'get_workspace', 'create_workspace', 'update_workspace',
       'delete_workspace', 'get_workspace_context', 'list_workspace_knowledge',
       'get_workspace_knowledge', 'create_workspace_knowledge', 'clone_agent', 'clone_skill',
     ]) {
@@ -87,9 +87,19 @@ describe('Workspaces — MCP tools', () => {
 
     // Global context must not receive workspace instructions/knowledge.
     const ctx = await client.callTool({
-      name: 'get_workspace_context', arguments: { workspaceId: acme.id },
+      name: 'get_workspace_context', arguments: {},
     }) as ToolResult
     expect(ctx.isError).toBe(true)
+
+    // Explicit workspace filters fail clearly instead of returning an empty list.
+    const exact = await client.callTool({
+      name: 'list_skills', arguments: { workspaceId: acme.id },
+    }) as ToolResult
+    expect(exact.isError).toBe(true)
+    const workspaceKind = await client.callTool({
+      name: 'list_skills', arguments: { scopeKind: 'workspace' },
+    }) as ToolResult
+    expect(workspaceKind.isError).toBe(true)
 
     const cloned = resultJson(await client.callTool({
       name: 'clone_skill',
@@ -140,11 +150,34 @@ describe('Workspaces — MCP tools', () => {
     expect(ctx.knowledgeDocuments.map((d) => d.title)).toEqual(['Brand guidelines'])
     expect(ctx.knowledgeDocuments[0]!.content).toContain('friendly')
 
-    const otherCtx = await client.callTool({
-      name: 'get_workspace_context', arguments: { workspaceId: smith.id },
-    }) as ToolResult
-    expect(otherCtx.isError).toBe(true)
+    const active = resultJson(await client.callTool({
+      name: 'get_active_workspace', arguments: {},
+    }) as ToolResult) as { activeWorkspaceId: string }
+    expect(active.activeWorkspaceId).toBe(acme.id)
 
+    const switchResult = resultJson(await client.callTool({
+      name: 'select_workspace', arguments: { workspaceId: smith.id },
+    }) as ToolResult) as { activeWorkspaceId: string }
+    expect(switchResult.activeWorkspaceId).toBe(smith.id)
+    const afterSwitch = resultJson(await client.callTool({
+      name: 'list_skills', arguments: {},
+    }) as ToolResult) as Array<{ name: string }>
+    expect(afterSwitch.map((s) => s.name).sort()).toEqual(['SEO Research', 'Smith SEO'])
+    const switchedCtx = resultJson(await client.callTool({
+      name: 'get_active_workspace', arguments: {},
+    }) as ToolResult) as { activeWorkspaceId: string }
+    expect(switchedCtx.activeWorkspaceId).toBe(smith.id)
+
+    const badSwitch = await client.callTool({
+      name: 'select_workspace', arguments: { workspaceId: 'missing' },
+    }) as ToolResult
+    expect(badSwitch.isError).toBe(true)
+    const backToGlobal = resultJson(await client.callTool({
+      name: 'select_workspace', arguments: { workspaceId: null },
+    }) as ToolResult) as { activeWorkspaceId: string | null }
+    expect(backToGlobal.activeWorkspaceId).toBeNull()
+
+    await client.callTool({ name: 'select_workspace', arguments: { workspaceId: acme.id } })
     const knowledge = resultJson(await client.callTool({
       name: 'list_workspace_knowledge', arguments: {},
     }) as ToolResult) as Array<{ title: string }>
@@ -218,7 +251,7 @@ describe('Workspaces — MCP tools', () => {
       const t2 = new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`))
       await global.connect(t2)
       const denied = await global.callTool({
-        name: 'get_workspace_context', arguments: { workspaceId: acme.id },
+        name: 'get_workspace_context', arguments: {},
       }) as ToolResult
       expect(denied.isError).toBe(true)
       const globalSkills = resultJson(await global.callTool({
@@ -230,6 +263,35 @@ describe('Workspaces — MCP tools', () => {
       await server.close()
     }
   }, 15000)
+
+  it('rejects an unknown X-Workspace-Id header over HTTP', async () => {
+    const { registry } = await setup()
+    const server = await createLocalServer(registry, 0)
+    try {
+      const res = await fetch(`${server.url}/mcp`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'accept': 'application/json, text/event-stream',
+          'x-workspace-id': 'no-such-workspace',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-06-18',
+            capabilities: {},
+            clientInfo: { name: 'bad-workspace-test', version: '0.0.1' },
+          },
+        }),
+      })
+      expect(res.status).toBe(404)
+      expect(await res.json()).toMatchObject({ code: 'WORKSPACE_NOT_FOUND' })
+    } finally {
+      await server.close()
+    }
+  })
 
   it('clones a global persona into the active workspace', async () => {
     const { registry, acme } = await setup()

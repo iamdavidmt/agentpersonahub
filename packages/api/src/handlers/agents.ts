@@ -31,7 +31,7 @@ export function createAgentRoutes(registry: Registry): Hono {
       category: c.req.query('category'),
       ...(scopeKind ? { scopeKind } : {}),
       ...(c.req.query('workspaceId') ? { workspaceId: c.req.query('workspaceId') } : {}),
-    }, workspaceContext(c))
+    }, await workspaceContext(registry, c))
     return c.json(agents)
   })
 
@@ -40,7 +40,7 @@ export function createAgentRoutes(registry: Registry): Hono {
   // Registered before /:username/:slug so "revisions" is not captured as a slug.
   routes.get('/:id/revisions', async (c) => {
     const id = c.req.param('id')!
-    const agent = await registry.getAgentById(id, workspaceContext(c))
+    const agent = await registry.getAgentById(id, await workspaceContext(registry, c))
     if (!agent) {
       return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
     }
@@ -54,7 +54,7 @@ export function createAgentRoutes(registry: Registry): Hono {
     if (!revisionRef) {
       return c.json({ code: 'VALIDATION_ERROR', message: 'Invalid revision reference.' }, 400)
     }
-    const raw = await registry.getAgentRevisionById(id, revisionRef, workspaceContext(c))
+    const raw = await registry.getAgentRevisionById(id, revisionRef, await workspaceContext(registry, c))
     if (!raw) {
       return c.json({ code: 'NOT_FOUND', message: 'Persona revision not found.' }, 404)
     }
@@ -92,7 +92,7 @@ export function createAgentRoutes(registry: Registry): Hono {
   routes.get('/:username/:slug', async (c) => {
     const { username, slug } = c.req.param()
     if (!username || !slug) return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
-    const agent = await registry.getAgentBySlug(username, slug, workspaceContext(c))
+    const agent = await registry.getAgentBySlug(username, slug, await workspaceContext(registry, c))
     if (!agent) return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
     return c.json(agent)
   })
@@ -109,7 +109,7 @@ export function createAgentRoutes(registry: Registry): Hono {
     if (!revisionRef) {
       return c.json({ code: 'VALIDATION_ERROR', message: 'Invalid revision reference.' }, 400)
     }
-    const agent = await registry.getAgentAtRevision(username, slug, revisionRef, workspaceContext(c))
+    const agent = await registry.getAgentAtRevision(username, slug, revisionRef, await workspaceContext(registry, c))
     if (!agent) return c.json({ code: 'NOT_FOUND', message: 'Persona revision not found.' }, 404)
     return c.json(agent)
   })
@@ -156,7 +156,7 @@ export function createAgentRoutes(registry: Registry): Hono {
         category: imported.category as never,
         supportedRuntimes: imported.supportedRuntimes,
         licence: imported.licence as LicenceId | undefined,
-      }, workspaceContext(c))
+      }, await workspaceContext(registry, c))
       return c.json(agent, 201)
     } catch (err) {
       if (err instanceof RegistryError) {
@@ -193,7 +193,7 @@ export function createAgentRoutes(registry: Registry): Hono {
           ? (body['supportedRuntimes'] as string[])
           : undefined,
         licence: body['licence'] as LicenceId | undefined,
-      }, workspaceContext(c))
+      }, await workspaceContext(registry, c))
       return c.json(agent, 201)
     } catch (err) {
       if (err instanceof RegistryError) {
@@ -211,7 +211,7 @@ export function createAgentRoutes(registry: Registry): Hono {
       const clone = await registry.cloneAgent(c.req.param('id')!, callerUsername(c), {
         workspaceId: typeof body['workspaceId'] === 'string' ? body['workspaceId'] : undefined,
         name: typeof body['name'] === 'string' ? body['name'] : undefined,
-      }, workspaceContext(c))
+      }, await workspaceContext(registry, c))
       if (!clone) return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
       return c.json(clone, 201)
     } catch (err) {
@@ -226,7 +226,7 @@ export function createAgentRoutes(registry: Registry): Hono {
   routes.put('/:id', async (c) => {
     const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
     try {
-      const updated = await registry.updateAgent(c.req.param('id')!, callerUsername(c), body as never, workspaceContext(c))
+      const updated = await registry.updateAgent(c.req.param('id')!, callerUsername(c), body as never, await workspaceContext(registry, c))
       if (!updated) return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
       return c.json(updated)
     } catch (err) {
@@ -239,7 +239,7 @@ export function createAgentRoutes(registry: Registry): Hono {
 
   // DELETE /agents/:id — any caller may delete; the caller username is audit-logged
   routes.delete('/:id', async (c) => {
-    const ok = await registry.deleteAgent(c.req.param('id')!, callerUsername(c), workspaceContext(c))
+    const ok = await registry.deleteAgent(c.req.param('id')!, callerUsername(c), await workspaceContext(registry, c))
     if (!ok) return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
     return c.json({ message: 'Persona deleted.' })
   })

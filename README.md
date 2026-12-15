@@ -246,6 +246,7 @@ Tools exposed:
 | `delete_skill` | Delete a skill (audit-logged) |
 | `clone_agent` / `clone_skill` | Clone a global asset into a workspace as an independent copy (with `sourceAssetId`/`sourceVersion`/`clonedAt` provenance) |
 | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace` | Manage workspaces (deletion needs `confirm`, plus `cascade` while non-empty) |
+| `get_active_workspace` / `select_workspace` | Discover the current workspace context, or validate and switch to another workspace (stdio session; HTTP selection applies to the current request — use `X-Workspace-Id` for persistence) |
 | `get_workspace_context` | The active workspace's instructions + knowledge — only inside that workspace |
 | `list_workspace_knowledge`, `get_workspace_knowledge`, `create_workspace_knowledge`, `update_workspace_knowledge`, `delete_workspace_knowledge` | Workspace knowledge documents (Markdown), confined to their workspace |
 
@@ -283,8 +284,9 @@ library) or scoped to one **workspace** (a business/project context). A
 connection's active workspace (`X-Workspace-Id` header over HTTP MCP/REST,
 `AGENTPERSONAHUB_WORKSPACE_ID` over stdio) confines discovery and reads to
 global assets plus that workspace's — never another workspace's, even by id —
-and `get_workspace_context` delivers its instructions and knowledge only
-inside it. Cloning a global asset into a workspace (`clone_agent` /
+and `get_active_workspace` / `select_workspace` make workspace context
+discoverable and switchable. `get_workspace_context` delivers its instructions
+and knowledge only inside it. Cloning a global asset into a workspace (`clone_agent` /
 `clone_skill`) makes an independent, editable copy; there is no automatic
 sync back. See [`docs/workspaces.md`](docs/workspaces.md).
 

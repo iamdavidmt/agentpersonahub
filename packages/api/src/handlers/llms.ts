@@ -79,10 +79,15 @@ Personas and skills are either **global** (the shared library, available
 everywhere) or **workspace**-scoped to exactly one workspace (a business,
 client, project or department context). Your connection may carry an active
 workspace — the \`X-Workspace-Id\` header over HTTP, or
-\`AGENTPERSONAHUB_WORKSPACE_ID\` over stdio:
+\`AGENTPERSONAHUB_WORKSPACE_ID\` over stdio. Call
+\`get_active_workspace\` to see which context you are in; use
+\`select_workspace\` (or set \`X-Workspace-Id\` on a stateless HTTP connection)
+to switch to a workspace:
 
 - Operating globally (no active workspace): you see global assets only, and
-  receive no workspace instructions or knowledge.
+  receive no workspace instructions or knowledge. \`get_active_workspace\`
+  reports \`activeWorkspaceId: null\`; treat that as the signal to select a
+  workspace before workspace-scoped work.
 - Operating in a workspace: you see global assets plus that workspace's
   assets, and \`get_workspace_context\` returns its instructions and
   knowledge. You can never read another workspace's assets or knowledge,
@@ -97,6 +102,11 @@ workspace — the \`X-Workspace-Id\` header over HTTP, or
   \`sourceVersion\` and \`clonedAt\` provenance. Edit the clone freely —
   the global original is untouched, and later global changes do **not**
   flow into existing clones (there is no automatic sync).
+- \`select_workspace\` validates the destination and returns its instructions
+  and knowledge (and switches the current stdio MCP session to it). For
+  stateless HTTP MCP, set the \`X-Workspace-Id\` header on every request for a
+  persistent connection context; a tool-based selection applies only to that
+  request.
 - Workspace context is separate from persona/skill definitions: it never
   modifies canonical personas or skills.
 - Manage workspaces with \`list_workspaces\` / \`get_workspace\` /
@@ -180,8 +190,9 @@ list_personas, search_personas, get_persona, get_persona_file,
 get_persona_bundle.
 Skills: list_skills, get_skill, create_skill, update_skill, delete_skill,
 clone_skill.
-Workspaces: list_workspaces, get_workspace, create_workspace,
-update_workspace, delete_workspace, get_workspace_context,
+Workspaces: get_active_workspace, select_workspace, list_workspaces,
+get_workspace, create_workspace, update_workspace, delete_workspace,
+get_workspace_context,
 list_workspace_knowledge, get_workspace_knowledge,
 create_workspace_knowledge, update_workspace_knowledge,
 delete_workspace_knowledge.

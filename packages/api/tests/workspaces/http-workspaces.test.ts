@@ -110,6 +110,25 @@ describe('Workspaces — REST API', () => {
     expect(bad.body.code).toBe('WORKSPACE_NOT_FOUND')
   })
 
+  it('fails explicit workspace filters without a matching context', async () => {
+    const acme = await makeWorkspace('Acme Marketing')
+    const smith = await makeWorkspace('Smith Consulting')
+
+    const exact = await req(`/agents?workspaceId=${acme.id}`)
+    expect(exact.res.status).toBe(400)
+    expect(exact.body.code).toBe('INVALID_WORKSPACE')
+
+    const workspaceKind = await req('/agents?scopeKind=workspace')
+    expect(workspaceKind.res.status).toBe(400)
+    expect(workspaceKind.body.code).toBe('INVALID_WORKSPACE')
+
+    const mismatch = await req(`/agents?workspaceId=${acme.id}`, {
+      headers: { 'X-Workspace-Id': smith.id },
+    })
+    expect(mismatch.res.status).toBe(400)
+    expect(mismatch.body.code).toBe('INVALID_SCOPE')
+  })
+
   it('clones global personas and skills into a workspace over REST', async () => {
     const acme = await makeWorkspace('Acme Marketing')
     const agent = await req('/agents', {

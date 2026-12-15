@@ -14,6 +14,8 @@ import { handleMcpFetch } from './mcp/http.js'
 import { createDefaultRegistry, resolveStorageKind } from './store/factory.js'
 import type { Registry } from './store/registry.js'
 import { resolveAppVersion, resolveDeployment } from './version.js'
+import { errorStatus } from './handlers/scope.js'
+import { RegistryError } from './store/registry.js'
 import type { VersionInfo } from '@agenthub/shared'
 
 export interface AppDeps {
@@ -34,6 +36,12 @@ export function createApp(deps: AppDeps = {}): Hono {
   const webDistDir = deps.webDistDir ?? process.env['WEB_DIST_DIR']
 
   const api = new Hono()
+  api.onError((err, c) => {
+    if (err instanceof RegistryError) {
+      return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
+    }
+    throw err
+  })
   // Deployed builds pin CORS to the web origin(s) via WEB_ORIGIN (comma-separated);
   // local dev defaults to any origin.
   const webOrigins = process.env['WEB_ORIGIN']?.split(',').map((s) => s.trim()).filter(Boolean)

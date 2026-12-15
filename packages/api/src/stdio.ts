@@ -22,6 +22,12 @@ async function main(): Promise<void> {
     process.env['AGENTPERSONAHUB_USERNAME'] ?? process.env['AGENTHUB_USERNAME'],
   )
   const workspaceId = workspaceIdFromHeader(process.env['AGENTPERSONAHUB_WORKSPACE_ID'])
+  if (workspaceId) {
+    const ws = await registry.getWorkspaceById(workspaceId)
+    if (!ws) {
+      throw new Error(`WORKSPACE_NOT_FOUND: ${workspaceId}`)
+    }
+  }
   const server = createMcpServer(registry, username, { workspaceId })
   const transport = new StdioServerTransport()
   await server.connect(transport)

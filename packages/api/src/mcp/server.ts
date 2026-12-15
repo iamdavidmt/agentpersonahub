@@ -1,6 +1,6 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { parseRevisionRef, RegistryError, definedPatch, type Registry } from '../store/registry.js'
+import { parseRevisionRef, RegistryError, definedPatch, type Registry, type WorkspaceContext } from '../store/registry.js'
 import {
   AGENTHUB_MCP_SKILL,
   PersonaImportError,
@@ -26,7 +26,7 @@ const MCP_SERVER_INSTRUCTIONS = [
   'There are no accounts or permissions: you identify yourself with the username on this connection (X-Username header / AGENTPERSONAHUB_USERNAME), which is stamped on items you create and recorded in the audit log for every mutation.',
   `FIRST STEP: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" to read the official "${AGENTHUB_MCP_SKILL.name}" getting-started skill, then follow its instructions for all other Agent Persona Hub work. Skip only if you have already read it in this session. If get_skill reports it not found, continue with the llms.txt instructions on the same host instead of stopping.`,
   'A fresh instance starts empty — no personas or skills yet apart from that getting-started skill — so empty list_agents/list_skills results are expected, not an error; create the first item with create_agent/create_skill when your task needs one.',
-  'Assets are global or scoped to one workspace. Your connection may carry an active workspace (X-Workspace-Id header / AGENTPERSONAHUB_WORKSPACE_ID): then you see global assets plus that workspace\'s, and its context via get_workspace_context — never another workspace\'s assets or knowledge. Clone global assets into a workspace with clone_agent/clone_skill to customise them independently.',
+  'Assets are global or scoped to one workspace. Your connection may carry an active workspace (X-Workspace-Id header / AGENTPERSONAHUB_WORKSPACE_ID): then you see global assets plus that workspace\'s, and its context via get_workspace_context — never another workspace\'s assets or knowledge. Use get_active_workspace and select_workspace to discover/switch workspace context during a session. Clone global assets into a workspace with clone_agent/clone_skill to customise them independently.',
   'Within a workspace anyone may read and change any item (changes are audit-logged).',
 ].join('\n')
 
@@ -178,7 +178,7 @@ export interface McpServerOptions {
  * stamped as creator on created items and recorded in the audit log.
  */
 export function createMcpServer(registry: Registry, username: string, opts: McpServerOptions = {}): McpServer {
-  const ctx = opts.workspaceId ? { workspaceId: opts.workspaceId } : {}
+  const ctx: WorkspaceContext = opts.workspaceId ? { workspaceId: opts.workspaceId } : {}
   const server = new McpServer(
     { name: 'agent-persona-hub', version: resolveAppVersion() },
     { instructions: MCP_SERVER_INSTRUCTIONS },
@@ -190,6 +190,12 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     const copy = { ...ws }
     delete copy.instructions
     return copy
+  }
+
+  async function currentWorkspace() {
+    if (!ctx.workspaceId) return null
+    const ws = await registry.getWorkspaceById(ctx.workspaceId)
+    return ws ? visibleWorkspace(ws) : null
   }
 
   // Resolve an agent/skill by id or creator-username+slug, confined to the
@@ -812,7 +818,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'clone_agent',
     {
       title: 'Clone agent to workspace',
-      description: 'Clone a persona into a workspace as a genuine independent copy (new id, own revision history, sourceAssetId/sourceVersion/clonedAt provenance) that can be edited without affecting the original. Destination defaults to the connection\'s active workspace.',
+      description: 'Clone a global persona into a workspace (or duplicate a workspace persona within its own workspace) as a genuine independent copy with new id, revision 1 and sourceAssetId/sourceVersion/clonedAt provenance. Destination defaults to the connection\'s active workspace.',
       inputSchema: cloneRefSchema,
     },
     async (args) => {
@@ -835,7 +841,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'clone_skill',
     {
       title: 'Clone skill to workspace',
-      description: 'Clone a skill into a workspace as a genuine independent copy (new id, own revision history, sourceAssetId/sourceVersion/clonedAt provenance) that can be edited without affecting the original. Destination defaults to the connection\'s active workspace.',
+      description: 'Clone a global skill into a workspace (or duplicate a workspace skill within its own workspace) as a genuine independent copy with new id, revision 1 and sourceAssetId/sourceVersion/clonedAt provenance. Destination defaults to the connection\'s active workspace.',
       inputSchema: cloneRefSchema,
     },
     async (args) => {
@@ -855,6 +861,52 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
   )
 
   // ─── Workspaces ──────────────────────────────────────────────────────────────
+
+  server.registerTool(
+    'get_active_workspace',
+    {
+      title: 'Get active workspace',
+      description: 'Return the workspace this MCP connection is operating in (or null for the global context). Use this first when you need to know whether workspace-scoped assets and context are available.',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const ws = await currentWorkspace()
+      return ok({
+        activeWorkspaceId: ctx.workspaceId ?? null,
+        workspace: ws,
+        instructions: ws?.instructions ?? '',
+        knowledgeDocuments: ctx.workspaceId ? (await registry.getWorkspaceContext(ctx.workspaceId, ctx))?.knowledgeDocuments ?? [] : [],
+      })
+    },
+  )
+
+  server.registerTool(
+    'select_workspace',
+    {
+      title: 'Select workspace',
+      description: 'Validate and switch this MCP connection to a workspace so subsequent tools resolve workspace-scoped personas, skills and context. Pass workspaceId: null to return to the global context. For stateless HTTP connections the selection applies to the current request only; set the X-Workspace-Id header for a persistent connection context.',
+      inputSchema: z.object({
+        workspaceId: z.string().nullable().describe('Workspace id to operate in, or null for the global context'),
+      }),
+    },
+    async ({ workspaceId }) => {
+      if (workspaceId === null) {
+        delete ctx.workspaceId
+        return ok({ activeWorkspaceId: null, workspace: null, message: 'Global context selected.' })
+      }
+      const ws = await registry.getWorkspaceById(workspaceId)
+      if (!ws) return fail(`Workspace not found: ${workspaceId}`)
+      ctx.workspaceId = workspaceId
+      return ok({
+        activeWorkspaceId: workspaceId,
+        workspace: visibleWorkspace(ws),
+        instructions: ws.instructions ?? '',
+        knowledgeDocuments: (await registry.getWorkspaceContext(workspaceId, ctx))?.knowledgeDocuments ?? [],
+        message: `Workspace selected: ${ws.name}`,
+      })
+    },
+  )
 
   server.registerTool(
     'list_workspaces',
@@ -883,7 +935,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'get_workspace',
     {
       title: 'Get workspace',
-      description: 'Read one workspace (details and instructions) by id.',
+      description: 'Read one workspace by id. Instructions are only included for the connection\'s active workspace; call select_workspace first to operate in it.',
       inputSchema: z.object({ workspaceId: z.string() }),
       annotations: { readOnlyHint: true },
     },
@@ -966,15 +1018,13 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'get_workspace_context',
     {
       title: 'Get workspace context',
-      description: 'Receive the active workspace\'s instructions and knowledge documents. Only available to a connection operating in that workspace (its active workspace, via X-Workspace-Id / AGENTPERSONAHUB_WORKSPACE_ID); a global or other-workspace connection receives nothing.',
-      inputSchema: z.object({
-        workspaceId: z.string().optional().describe('Defaults to the connection\'s active workspace'),
-      }),
+      description: 'Receive the active workspace\'s instructions and knowledge documents. Use select_workspace first (or set X-Workspace-Id / AGENTPERSONAHUB_WORKSPACE_ID); a global or other-workspace connection receives nothing.',
+      inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async ({ workspaceId }) => {
-      const effective = workspaceId ?? ctx.workspaceId
-      if (!effective) return fail('No active workspace for this connection. Set the X-Workspace-Id header (or AGENTPERSONAHUB_WORKSPACE_ID) to operate in a workspace.')
+    async () => {
+      const effective = ctx.workspaceId
+      if (!effective) return fail('No active workspace for this connection. Set the X-Workspace-Id header / AGENTPERSONAHUB_WORKSPACE_ID or call select_workspace first.')
       const context = await registry.getWorkspaceContext(effective, ctx)
       if (!context) return fail('Workspace context not available to this connection.')
       return ok(context)

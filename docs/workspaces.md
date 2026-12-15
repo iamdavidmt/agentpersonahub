@@ -27,7 +27,8 @@ persistence, Hono REST, MCP server with a per-connection username):
    `?scopeKind=global|workspace|available` listing filters, and
    `POST /agents/:id/clone` / `POST /skills/:id/clone`.
 5. **MCP**: workspace context is part of the connection (`X-Workspace-Id`
-   header / `AGENTPERSONAHUB_WORKSPACE_ID` env), plus `list_workspaces`,
+   header / `AGENTPERSONAHUB_WORKSPACE_ID` env), plus `get_active_workspace`,
+   `select_workspace` (validate and switch context), `list_workspaces`,
    `get_workspace`, workspace CRUD, `get_workspace_context`,
    knowledge tools, and `clone_agent` / `clone_skill` tools. A connection
    in workspace A cannot read workspace B assets or knowledge, even by id.
@@ -58,16 +59,26 @@ Rules enforced in the registry (hence identically everywhere):
 - Reads by id/slug and updates/deletes return not-found/null/false outside
   the owning workspace — assets cannot be guessed across the boundary.
 - Content patches cannot move an asset between scopes (clone instead).
+- An active workspace id (header/env) is validated to exist before any
+  workspace-aware read/write: an unknown or stale id fails explicitly
+  (`WORKSPACE_NOT_FOUND`) instead of silently reading as global.
 - An exact-workspace listing (`?workspaceId=`, MCP `workspaceId` filter) is
-  only served inside that workspace's context.
+  only served inside that workspace's context; an explicit workspace filter
+  or `scopeKind: "workspace"` outside a valid context fails explicitly rather
+  than returning an ambiguous empty list.
 - Workspace **instructions** are context: workspace reads strip them unless
   the caller is operating in that workspace; `GET /workspaces/:id/context`
   and knowledge reads require the matching context. Knowledge *creation*
   (like cloning) may name an explicit destination from a global context —
   it is a management write, validated to exist.
 - Workspace *metadata* (id/name/description/counts) remains listable so
-  callers can discover and switch workspaces; with no accounts there is no
-  per-workspace membership to check (see `SECURITY.md`).
+  callers can discover and switch workspaces; `get_active_workspace` reports
+  the current context and `select_workspace` validates a switch (a persistent
+  stdio session can switch in-process; stateless HTTP should keep sending
+  `X-Workspace-Id`). With no accounts there is no per-workspace membership
+  to check (see `SECURITY.md`).
+- When a workspace is active, list results are workspace-first: workspace
+  assets precede global assets, then each group is newest-first.
 
 ### Migration
 

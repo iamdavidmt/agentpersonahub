@@ -109,7 +109,8 @@ describe('Workspaces — registry foundation', () => {
       .toEqual([globalAgent.id])
     expect((await registry.listAgents({ scopeKind: 'workspace' }, { workspaceId: acme.id })).map((a) => a.id))
       .toEqual([acmeAgent.id])
-    expect((await registry.listAgents({ workspaceId: smith.id }, { workspaceId: acme.id }))).toEqual([])
+    await expect(registry.listAgents({ workspaceId: smith.id }, { workspaceId: acme.id }))
+      .rejects.toMatchObject({ code: 'INVALID_SCOPE' })
   })
 
   it('does not let a context update or delete another workspace asset', async () => {
@@ -270,7 +271,8 @@ describe('Workspaces — knowledge and context', () => {
     expect(ctx?.knowledgeDocuments.map((d) => d.title)).toEqual(['Pricing'])
 
     expect(await registry.getWorkspaceContext(acme.id)).toBeUndefined()
-    expect(await registry.getWorkspaceContext(acme.id, { workspaceId: 'other' })).toBeUndefined()
+    await expect(registry.getWorkspaceContext(acme.id, { workspaceId: 'other' }))
+      .rejects.toMatchObject({ code: 'WORKSPACE_NOT_FOUND' })
   })
 })
 
@@ -293,7 +295,8 @@ describe('Workspaces — safe deletion', () => {
     const result = await registry.deleteWorkspace(ws.id, 'alice', { confirm: true, cascade: true })
     expect(result).not.toBeNull()
     expect(await registry.getWorkspaceById(ws.id)).toBeUndefined()
-    expect(await registry.listAgents({}, { workspaceId: ws.id })).toEqual([])
+    await expect(registry.listAgents({}, { workspaceId: ws.id }))
+      .rejects.toMatchObject({ code: 'WORKSPACE_NOT_FOUND' })
     expect(await registry.listAgents({})).toEqual([])
   })
 
@@ -306,7 +309,8 @@ describe('Workspaces — safe deletion', () => {
     const result = await registry.deleteWorkspace(ws.id, 'alice', { confirm: true, cascade: true })
     expect(result!.skills).toBe(1)
     expect(result!.knowledgeDocuments).toBe(1)
-    expect(await registry.getSkillById(doomedSkill.id, { workspaceId: ws.id })).toBeUndefined()
+    await expect(registry.getSkillById(doomedSkill.id, { workspaceId: ws.id }))
+      .rejects.toMatchObject({ code: 'WORKSPACE_NOT_FOUND' })
     expect((await registry.getAgentById(keep.id))?.name).toBe('Global')
     expect(await registry.deleteWorkspace('no-such', 'alice', { confirm: true, cascade: true })).toBeNull()
   })
