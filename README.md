@@ -404,10 +404,11 @@ DYNAMODB_INTEGRATION=1 DYNAMODB_ENDPOINT=http://localhost:8000 \
   automatically in AWS; you'd provision a table with the schema in
   `packages/api/src/db/keys.ts` yourself. GitHub Actions CI and Docker
   image publishing live in `.github/workflows/`. Pushing a `v*` tag
-  (e.g. `v0.1.0`) publishes version-tagged images (`:<version>`,
-  `:<major>.<minor>`, plus stable-only `:latest`) for the single-container
-  image at the bare repo name — the split api/web/caddy images are no
-  longer published, though their Dockerfiles remain for local from-source
+  (e.g. `v0.1.0`) publishes version-tagged images (the exact release tag
+  `v0.1.0`, `:<version>`, `:<major>.<minor>`) for the single-container
+  image at the bare repo name — every push to `main` or a `v*` tag also
+  updates `:latest`; the split api/web/caddy images are no longer
+  published, though their Dockerfiles remain for local from-source
   compose builds — and cuts a GitHub release with auto-generated notes;
   suffix tags like `v0.1.0-rc.1` become prereleases. There is deliberately
   no login system — identity is a self-declared username recorded in

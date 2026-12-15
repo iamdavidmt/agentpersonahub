@@ -36,12 +36,12 @@ jobs:
       # built or pushed (issue #40); their Dockerfiles remain for local
       # from-source compose builds (docker-compose.yml).
       #
-      # Image tags come from GitHub tags: :sha-<commit> on every build; on
-      # v* git tags also :<version> (e.g. 0.1.0; prereleases like
+      # Image tags: :sha-<commit> on every build, plus :latest on every
+      # pushed build (main-branch and v* tag pushes; PR builds are built
+      # but not pushed). On v* tag pushes also the exact release tag
+      # (type=ref,event=tag, e.g. v0.1.0 — the tag the GitHub release
+      # below is created from), :<version> (e.g. 0.1.0; prereleases like
       # v0.1.0-rc.1 keep their suffix) and :<major>.<minor> (e.g. 0.1).
-      # :latest is explicit and stable-tag-only (no '-' prerelease suffix),
-      # so it tracks the latest GitHub release instead of every main push.
-      # PR builds are not pushed.
       - name: Docker metadata (single container)
         id: meta-single
         uses: docker/metadata-action@v6
@@ -51,9 +51,10 @@ jobs:
             latest=false
           tags: |
             type=sha
+            type=ref,event=tag
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ github.event_name == 'push' }}
 
       - name: Build and push single-container image
         uses: docker/build-push-action@v7
