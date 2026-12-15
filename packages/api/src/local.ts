@@ -67,9 +67,12 @@ async function main(): Promise<void> {
     process.exit(1)
   }
   const { url } = server
+  // With the web UI baked in (single-container mode) the API lives under
+  // /api on the same port; root aliases (/mcp, /health, /llms.txt) hold.
+  const restBase = process.env['WEB_DIST_DIR'] ? `${url}/api` : url
   console.log(`Agent Persona Hub API listening on ${url}`)
   console.log(`  Health:  ${url}/health`)
-  console.log(`  Personas (REST): ${url}/agents`)
+  console.log(`  Personas (REST): ${restBase}/agents`)
   console.log(`  MCP:     ${url}/mcp  (Streamable HTTP — point your agent here)`)
   console.log(`  llms.txt: ${url}/llms.txt  (full setup instructions for your agent — use a host reachable from its machine, not just localhost)`)
   console.log(
