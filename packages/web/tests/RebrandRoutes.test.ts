@@ -4,7 +4,7 @@ import { router } from '../src/router/index.js'
 import AppNav from '../src/components/AppNav.vue'
 
 describe('legacy agent routes redirect to persona routes', () => {
-  it('redirects /agents, /my-agents and /my-agents/new', async () => {
+  it('redirects legacy agent routes and keeps /personas/new on Personas', async () => {
     await router.push('/agents')
     expect(router.currentRoute.value.path).toBe('/personas')
 
@@ -13,6 +13,9 @@ describe('legacy agent routes redirect to persona routes', () => {
 
     await router.push('/my-agents/new')
     expect(router.currentRoute.value.path).toBe('/my-personas/new')
+
+    await router.push('/personas/new')
+    expect(router.currentRoute.value.path).toBe('/personas/new')
   })
 })
 
@@ -24,6 +27,7 @@ describe('AppNav persona terminology', () => {
 
     expect(byText('Personas')?.attributes('href')).toBe('/personas')
     expect(byText('My Personas')?.attributes('href')).toBe('/my-personas')
+    // Nav item/legacy redirects remain for now (#245 follow-up owns retirement/removal decisions).
     expect(byText('Agents')).toBeUndefined()
     expect(byText('My Agents')).toBeUndefined()
   })

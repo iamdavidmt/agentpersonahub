@@ -126,11 +126,19 @@ specified in [`persona-spec.md`](persona-spec.md) §6.
 
 ## 4. Web UI
 
-- **My Personas / create & edit**: a guided editor — essentials
-  (name, description, persona display name, tags) always visible,
-  persona sections as collapsed blocks generated from
-  `PERSONA_SECTION_DEFS`; empty sections are omitted on save. A live
-  `persona.md` preview renders exactly what export would produce.
+- **Personas / create & manage**: the Personas page (`/personas`)
+  lists personas and exposes **+ New persona** (`/personas/new`) and
+  **Import persona**. The **Mine** filter (`/personas?filter=mine`)
+  shows personas created with the current username and provides
+  management actions (edit, export persona.md/bundle JSON, delete with
+  confirmation). The My Personas route (`/my-personas`) still exists for
+  now; its nav entry and page will be retired into a redirect in the final
+  cleanup.
+- **Create & edit**: a guided editor — essentials (name, description,
+  persona display name, tags) always visible, persona sections as
+  collapsed blocks generated from `PERSONA_SECTION_DEFS`; empty
+  sections are omitted on save. A live `persona.md` preview renders
+  exactly what export would produce.
 - **Import**: paste a `persona.md`, a `manifest.json`, or a bundle
   JSON and create the persona from it. **Export**: per-persona
   download (including `.zip` per format) from the profile.

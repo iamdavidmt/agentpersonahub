@@ -403,15 +403,18 @@ machine-readable `manifest.json` (universal exports also include
 `manifest.yaml`, per-section fragments and adapter files). Import
 accepts either file (manifest wins when both are present) and creates
 a persona without losing structure.
-My Personas has a guided editor (essentials required, persona sections
-collapsed/optional), a live `persona.md` preview, edit-in-place, and
-import/export. Persona profiles present the persona as scannable cards with
-sticky section navigation, a header with avatar/username/revision/licence, an
-**Edit Persona** editor page (per-section save), and a **Source** tab showing
-the actual `persona.md`/`manifest.json`. See [`docs/personas.md`](docs/personas.md)
-for the format, assessment and remaining limitations (notably: no
-LLM-assisted generation wired up yet — the structured sections are the seam
-for it).
+The Personas page (`/personas`) is the main persona surface: browse all personas,
+switch to **Mine** (`/personas?filter=mine`) to manage personas created with your
+username (edit/export/delete with confirmation, plus **+ New persona** and
+**Import persona**), and use `/personas/new` to create one. My Personas
+(`/my-personas`) still exists for now; it will become a legacy redirect in the
+final cleanup. Persona profiles present
+the persona as scannable cards with sticky section navigation, a header with
+avatar/username/revision/licence, an **Edit Persona** editor page (per-section
+save), and a **Source** tab showing the actual `persona.md`/`manifest.json`.
+See [`docs/personas.md`](docs/personas.md) for the format, assessment and
+remaining limitations (notably: no LLM-assisted generation wired up yet —
+the structured sections are the seam for it).
 
 ## Repository layout
 

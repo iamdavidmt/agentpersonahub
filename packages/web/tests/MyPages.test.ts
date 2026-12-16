@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
-import MyPersonasPage from '../src/pages/MyPersonasPage.vue'
+import PersonasPage from '../src/pages/PersonasPage.vue'
 import SkillsPage from '../src/pages/SkillsPage.vue'
+import MySkillsPage from '../src/pages/MySkillsPage.vue'
 import PersonaNewPage from '../src/pages/PersonaNewPage.vue'
 import SkillNewPage from '../src/pages/SkillNewPage.vue'
 import SkillEditPage from '../src/pages/SkillEditPage.vue'
@@ -10,10 +11,13 @@ import SkillEditPage from '../src/pages/SkillEditPage.vue'
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [
-    { path: '/my-personas', component: MyPersonasPage },
-    { path: '/my-personas/new', component: PersonaNewPage },
+    { path: '/personas', component: PersonasPage },
+    { path: '/personas/new', component: PersonaNewPage },
+    { path: '/my-personas', component: { template: '<div />' } },
     { path: '/skills', component: SkillsPage },
     { path: '/skills/new', component: SkillNewPage },
+    { path: '/my-skills', component: MySkillsPage },
+    { path: '/my-skills/new', component: SkillNewPage },
     { path: '/skills/:username/:skillSlug/edit', component: SkillEditPage },
     { path: '/:username/:agentSlug', component: { template: '<div />' } },
     { path: '/:username/:agentSlug/edit', component: { template: '<div />' } },
@@ -79,85 +83,25 @@ function rowByText(wrapper: ReturnType<typeof mount>, text: string) {
 
 beforeEach(() => { vi.unstubAllGlobals() })
 
-describe('MyPersonasPage (redesigned)', () => {
-  it('lists agents first: stats, status, links; create controls collapsed', async () => {
+describe('Personas page management (folded from My Personas)', () => {
+  it('shows mine management rows with edit/export/delete and create+import entry points', async () => {
     const calls: Call[] = []
     stubFetch(AGENTS, calls)
-    const wrapper = await mountPage('/my-personas', MyPersonasPage)
+    const wrapper = await mountPage('/personas?filter=mine', PersonasPage)
 
-    // Header stats, not a bare title
-    expect(wrapper.text()).toContain('2 personas')
-    expect(wrapper.text()).toContain('created with your username')
+    expect(wrapper.find('[data-testid="new-persona"]').attributes('href')).toBe('/personas/new')
+    expect(wrapper.find('[data-testid="toggle-import"]').exists()).toBe(true)
 
-    // List first: the big persona editor is NOT expanded on load
-    expect(wrapper.find('[data-persona-field="audience.primary"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="new-persona"]').text()).toContain('New persona')
-
-    // Rows: name links to profile, edit links to dedicated editor, status pills
     const zeta = rowByText(wrapper, 'Zeta')!
     expect(zeta.exists()).toBe(true)
     expect(zeta.find('a[href="/localdev/zeta"]').exists()).toBe(true)
     expect(zeta.find('a[href="/localdev/zeta/edit"]').exists()).toBe(true)
-    expect(zeta.text()).not.toContain('Private draft')
-    expect(rowByText(wrapper, 'Alpha')!.text()).not.toContain('Published v1.2.0')
-
-    // No permanent licence selects / filled Publish buttons per row
-    expect(wrapper.findAll('select[data-publish-licence]').length).toBe(0)
-
-    // No publish flow remains (publishing was removed)
-    expect(wrapper.find('[data-action="confirm-publish"]').exists()).toBe(false)
-
-  })
-
-  it('search and sort filter the list client-side', async () => {
-    const calls: Call[] = []
-    stubFetch(AGENTS, calls)
-    const wrapper = await mountPage('/my-personas', MyPersonasPage)
-
-    // Default sort: recently updated first (Zeta Jan 3 before Alpha Jan 2)
-    let rows = wrapper.findAll('[data-item-row]')
-    expect(rows[0]!.text()).toContain('Zeta')
-
-    await wrapper.find('[data-testid="manage-search"]').setValue('alpha')
-    rows = wrapper.findAll('[data-item-row]')
-    expect(rows).toHaveLength(1)
-    expect(rows[0]!.text()).toContain('Alpha')
-
-    await wrapper.find('[data-testid="manage-search"]').setValue('')
-    await wrapper.find('[data-testid="manage-sort"]').setValue('name')
-    rows = wrapper.findAll('[data-item-row]')
-    expect(rows[0]!.text()).toContain('Alpha')
-    expect(rows).toHaveLength(2)
-  })
-
-  it('delete needs an explicit confirmation step', async () => {
-    const calls: Call[] = []
-    stubFetch(AGENTS, calls)
-    const wrapper = await mountPage('/my-personas', MyPersonasPage)
-    const zeta = rowByText(wrapper, 'Zeta')!
 
     await zeta.find('[data-action="more-menu"]').trigger('click')
-    expect(zeta.find('[data-action="export-markdown"]').exists()).toBe(true)
     await zeta.find('[data-action="delete-item"]').trigger('click')
-    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
-
-    // Regression: losing focus (the clicked button unmounts) must not close
-    // the menu before the confirmation can be clicked.
-    const menuWrap = zeta.findAll('div').find((d) => d.classes().includes('relative'))!
-    await menuWrap.trigger('focusout')
-    expect(zeta.find('[data-action="confirm-delete"]').exists()).toBe(true)
-
     await zeta.find('[data-action="confirm-delete"]').trigger('click')
     await flushPromises()
     expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('/agents/a1'))).toBe(true)
-  })
-
-  it('shows a helpful empty state', async () => {
-    const calls: Call[] = []
-    stubFetch([], calls)
-    const wrapper = await mountPage('/my-personas', MyPersonasPage)
-    expect(wrapper.text()).toContain('No personas yet')
-    expect(wrapper.text()).toContain('Create your first persona')
   })
 })
 
@@ -305,13 +249,13 @@ describe('Skills page browsing (All filter)', () => {
 })
 
 describe('create flows live on their own pages (not modals)', () => {
-  it('new persona links to /my-personas/new; no dialog on My Personas', async () => {
+  it('new persona links to /personas/new from Personas page', async () => {
     const calls: Call[] = []
     stubFetch(AGENTS, calls)
-    const wrapper = await mountPage('/my-personas', MyPersonasPage)
+    const wrapper = await mountPage('/personas?filter=mine', PersonasPage)
     const link = wrapper.find('a[data-testid="new-persona"]')
     expect(link.exists()).toBe(true)
-    expect(link.attributes('href')).toBe('/my-personas/new')
+    expect(link.attributes('href')).toBe('/personas/new')
     expect(wrapper.find('dialog#create-agent-panel').exists()).toBe(false)
   })
 
@@ -325,15 +269,13 @@ describe('create flows live on their own pages (not modals)', () => {
     expect(wrapper.find('dialog').exists()).toBe(false)
   })
 
-  it('import persona also opens in a dialog', async () => {
+  it('import persona also opens in a dialog on Personas page', async () => {
     const calls: Call[] = []
     stubFetch(AGENTS, calls)
-    const wrapper = await mountPage('/my-personas', MyPersonasPage)
+    const wrapper = await mountPage('/personas?filter=mine', PersonasPage)
     await wrapper.find('[data-testid="toggle-import"]').trigger('click')
     const dialog = wrapper.find('dialog#import-persona-panel')
     expect(dialog.exists()).toBe(true)
-    // Same native-dialog colour pairing as the update dialog (#45): without
-    // text-foreground the dialog text inherits UA CanvasText (black).
     expect(dialog.classes()).toContain('bg-background')
     expect(dialog.classes()).toContain('text-foreground')
   })

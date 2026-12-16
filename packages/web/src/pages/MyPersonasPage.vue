@@ -199,7 +199,7 @@ onMounted(async () => {
           Import persona
         </button>
         <RouterLink
-          to="/my-personas/new"
+          to="/personas/new"
           data-testid="new-persona"
           class="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
         >
@@ -370,7 +370,7 @@ onMounted(async () => {
         and tools attach separately.
       </p>
       <div class="mt-4 flex justify-center gap-2">
-        <RouterLink to="/my-personas/new" data-action="empty-create" class="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+        <RouterLink to="/personas/new" data-action="empty-create" class="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
           Create your first persona
         </RouterLink>
         <button type="button" data-action="empty-import" class="rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-muted" @click="toggleImport">

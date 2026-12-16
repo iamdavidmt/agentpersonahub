@@ -212,7 +212,7 @@ describe('HomePage persona showcase', () => {
     expect(empty.exists()).toBe(true)
     expect(empty.text()).toContain('No personas yet')
     expect(empty.text()).toContain('Create your first persona')
-    expect(empty.find('a[href="/my-personas/new"]').exists()).toBe(true)
+    expect(empty.find('a[href="/personas/new"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('Senior Product Advisor')
   })
 
