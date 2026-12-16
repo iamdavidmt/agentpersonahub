@@ -13,10 +13,6 @@ export const router = createRouter({
       component: () => import('@/pages/HomePage.vue'),
     },
     {
-      path: '/explore',
-      component: () => import('@/pages/ExplorePage.vue'),
-    },
-    {
       path: '/personas',
       component: () => import('@/pages/PersonasPage.vue'),
     },
@@ -31,41 +27,48 @@ export const router = createRouter({
       redirect: '/personas',
     },
     {
+      // Legacy My Personas routes -> Personas Mine view or creation page.
+      path: '/my-personas',
+      redirect: '/personas?filter=mine',
+    },
+    {
+      path: '/my-agents',
+      redirect: '/personas?filter=mine',
+    },
+    {
+      path: '/my-personas/new',
+      redirect: '/personas/new',
+    },
+    {
+      path: '/my-agents/new',
+      redirect: '/personas/new',
+    },
+    {
       path: '/skills',
       component: () => import('@/pages/SkillsPage.vue'),
     },
     {
+      // Must precede /:username/:skillSlug-style catch routes and keeps creation on Skills.
       path: '/skills/new',
       component: () => import('@/pages/SkillNewPage.vue'),
     },
     {
-      path: '/integrate',
-      component: () => import('@/pages/IntegratePage.vue'),
-    },
-    {
-      path: '/my-personas',
-      component: () => import('@/pages/MyPersonasPage.vue'),
-    },
-    {
-      path: '/my-agents',
-      redirect: '/my-personas',
-    },
-    {
-      // Must precede /:username/:agentSlug (which would capture my-personas).
-      path: '/my-personas/new',
-      component: () => import('@/pages/PersonaNewPage.vue'),
-    },
-    {
-      path: '/my-agents/new',
-      redirect: '/my-personas/new',
-    },
-    {
+      // Legacy My Skills routes -> Skills Mine view or creation page.
       path: '/my-skills',
-      component: () => import('@/pages/MySkillsPage.vue'),
+      redirect: '/skills?filter=mine',
     },
     {
       path: '/my-skills/new',
-      component: () => import('@/pages/SkillNewPage.vue'),
+      redirect: '/skills/new',
+    },
+    {
+      // Explore -> home (no bookmark-compat requirement beyond avoiding dead links).
+      path: '/explore',
+      redirect: '/',
+    },
+    {
+      path: '/integrate',
+      component: () => import('@/pages/IntegratePage.vue'),
     },
     {
       // Must precede /:username (which would capture "workspaces" as a creator name).
