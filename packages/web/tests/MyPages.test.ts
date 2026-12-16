@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import MyPersonasPage from '../src/pages/MyPersonasPage.vue'
-import MySkillsPage from '../src/pages/MySkillsPage.vue'
+import SkillsPage from '../src/pages/SkillsPage.vue'
 import PersonaNewPage from '../src/pages/PersonaNewPage.vue'
 import SkillNewPage from '../src/pages/SkillNewPage.vue'
 import SkillEditPage from '../src/pages/SkillEditPage.vue'
@@ -12,8 +12,8 @@ const router = createRouter({
   routes: [
     { path: '/my-personas', component: MyPersonasPage },
     { path: '/my-personas/new', component: PersonaNewPage },
-    { path: '/my-skills', component: MySkillsPage },
-    { path: '/my-skills/new', component: SkillNewPage },
+    { path: '/skills', component: SkillsPage },
+    { path: '/skills/new', component: SkillNewPage },
     { path: '/skills/:username/:skillSlug/edit', component: SkillEditPage },
     { path: '/:username/:agentSlug', component: { template: '<div />' } },
     { path: '/:username/:agentSlug/edit', component: { template: '<div />' } },
@@ -161,11 +161,11 @@ describe('MyPersonasPage (redesigned)', () => {
   })
 })
 
-describe('MySkillsPage (redesigned)', () => {
+describe('Skills page management (Mine filter)', () => {
   it('lists skills first with status and links; New skill is a page link', async () => {
     const calls: Call[] = []
     stubFetch(SKILLS, calls)
-    const wrapper = await mountPage('/my-skills', MySkillsPage)
+    const wrapper = await mountPage('/skills?filter=mine', SkillsPage)
 
     expect(wrapper.text()).toContain('2 skills')
     const zeta = rowByText(wrapper, 'Zeta Skill')!
@@ -174,15 +174,24 @@ describe('MySkillsPage (redesigned)', () => {
     expect(rowByText(wrapper, 'Alpha Skill')!.text()).not.toContain('Published v2.0.0')
     // Creation lives on its own page, not a modal on this page
     expect(wrapper.findAll('input').some((i) => i.attributes('placeholder') === 'Short description')).toBe(false)
-    expect(wrapper.find('a[data-testid="new-skill"]').attributes('href')).toBe('/my-skills/new')
+    expect(wrapper.find('a[data-testid="new-skill"]').attributes('href')).toBe('/skills/new')
     expect(wrapper.find('dialog').exists()).toBe(false)
     expect(wrapper.findAll('select[data-publish-licence]').length).toBe(0)
+  })
+
+  it('exposes creation entry point from the Skills page', async () => {
+    const calls: Call[] = []
+    stubFetch(SKILLS, calls)
+    const wrapper = await mountPage('/skills', SkillsPage)
+    const link = wrapper.find('a[data-testid="new-skill"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('href')).toBe('/skills/new')
   })
 
   it('creates a skill from the New skill page', async () => {
     const calls: Call[] = []
     stubFetch(SKILLS, calls)
-    const wrapper = await mountPage('/my-skills/new', SkillNewPage)
+    const wrapper = await mountPage('/skills/new', SkillNewPage)
 
     const name = wrapper.findAll('input').find((i) => i.attributes('placeholder') === 'Name')!
     const desc = wrapper.findAll('input').find((i) => i.attributes('placeholder') === 'Short description')!
@@ -193,7 +202,7 @@ describe('MySkillsPage (redesigned)', () => {
     const post = calls.find((c) => c.method === 'POST' && c.url.includes('/skills'))
     expect(post).toBeTruthy()
     expect(JSON.parse(post!.body!) as { name: string }).toMatchObject({ name: 'Brand New' })
-    expect(router.currentRoute.value.path).toBe('/my-skills')
+    expect(router.currentRoute.value.fullPath).toBe('/skills?filter=mine')
   })
 
   it('edits a skill on its edit page (PUT, prefilled)', async () => {
@@ -220,7 +229,7 @@ describe('MySkillsPage (redesigned)', () => {
   it('confirms delete (no publish flow remains)', async () => {
     const calls: Call[] = []
     stubFetch(SKILLS, calls)
-    const wrapper = await mountPage('/my-skills', MySkillsPage)
+    const wrapper = await mountPage('/skills?filter=mine', SkillsPage)
     const zeta = rowByText(wrapper, 'Zeta Skill')!
 
     expect(zeta.find('[data-action="publish-toggle"]').exists()).toBe(false)
@@ -240,7 +249,7 @@ describe('MySkillsPage (redesigned)', () => {
   it('search filters skills and empty state offers creation', async () => {
     const calls: Call[] = []
     stubFetch(SKILLS, calls)
-    const wrapper = await mountPage('/my-skills', MySkillsPage)
+    const wrapper = await mountPage('/skills?filter=mine', SkillsPage)
     await wrapper.find('[data-testid="manage-search"]').setValue('alpha')
     const rows = wrapper.findAll('[data-item-row]')
     expect(rows).toHaveLength(1)
@@ -250,12 +259,48 @@ describe('MySkillsPage (redesigned)', () => {
   it('shows a helpful empty state', async () => {
     const calls: Call[] = []
     stubFetch([], calls)
-    const wrapper = await mountPage('/my-skills', MySkillsPage)
+    const wrapper = await mountPage('/skills?filter=mine', SkillsPage)
     expect(wrapper.text()).toContain('No skills yet')
     expect(wrapper.text()).toContain('Create your first skill')
     // Regression: the CTA is an inline <a>; without inline-block its mt-4
     // margin collapses and the button background overlaps the text above.
     expect(wrapper.find('[data-action="empty-create"]').classes()).toContain('inline-block')
+  })
+})
+
+describe('Skills page browsing (All filter)', () => {
+  it('renders API search results without re-filtering them client-side', async () => {
+    const match = {
+      id: 's-instructions', slug: 'instructions-match', ownerId: 'local-user', username: 'localdev',
+      name: 'Instructions Match', description: 'No query words here.', instructions: 'Use special handling.',
+      tags: ['other'], visibility: 'public', revision: 1, forkCount: 0, category: 'other',
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-03T00:00:00.000Z',
+    }
+    const fetches: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, opts?: { method?: string; body?: string }) => {
+      fetches.push(String(url))
+      if (opts?.method && opts.method !== 'GET') return { ok: true, json: async () => ({}) }
+      return { ok: true, json: async () => (String(url).includes('search=special') ? [match] : []) }
+    }))
+    const wrapper = await mountPage('/skills', SkillsPage)
+
+    await wrapper.find('input[type="search"]').setValue('special')
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(fetches.some((u) => u.includes('search=special'))).toBe(true)
+    expect(wrapper.text()).toContain('Instructions Match')
+  })
+
+  it('shows a single error message in the All view', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({ code: 'ERROR', message: 'boom' }),
+    })))
+    const wrapper = await mountPage('/skills', SkillsPage)
+    await flushPromises()
+    expect(wrapper.text().match(/Could not reach the API\. Is `pnpm dev` running\?/g)).toHaveLength(1)
   })
 })
 
@@ -270,13 +315,13 @@ describe('create flows live on their own pages (not modals)', () => {
     expect(wrapper.find('dialog#create-agent-panel').exists()).toBe(false)
   })
 
-  it('new skill links to /my-skills/new; no dialog on My Skills', async () => {
+  it('new skill links to /skills/new; no dialog on Skills page', async () => {
     const calls: Call[] = []
     stubFetch(SKILLS, calls)
-    const wrapper = await mountPage('/my-skills', MySkillsPage)
+    const wrapper = await mountPage('/skills?filter=mine', SkillsPage)
     const link = wrapper.find('a[data-testid="new-skill"]')
     expect(link.exists()).toBe(true)
-    expect(link.attributes('href')).toBe('/my-skills/new')
+    expect(link.attributes('href')).toBe('/skills/new')
     expect(wrapper.find('dialog').exists()).toBe(false)
   })
 
