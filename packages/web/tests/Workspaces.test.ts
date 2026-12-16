@@ -66,20 +66,107 @@ describe('WorkspacesPage', () => {
     expect(wrapper.text()).toContain('Marketing for Acme')
   })
 
-  it('creates a workspace from the form', async () => {
+  it('opens the create workspace modal from the header button', async () => {
+    stubFetch((url) => (url.includes('/workspaces') ? WORKSPACES : []))
+    const wrapper = await mountPage('/workspaces', WorkspacesPage)
+    expect(wrapper.find('dialog').exists()).toBe(false)
+    await wrapper.find('[data-testid="new-workspace"]').trigger('click')
+    await flushPromises()
+    const dialog = wrapper.find('dialog')
+    expect(dialog.exists()).toBe(true)
+    expect(dialog.attributes('aria-label')).toBe('Create a workspace')
+    expect(dialog.find('[data-testid="workspace-name"]').exists()).toBe(true)
+  })
+
+  it('closes the modal on cancel without submitting and retains entered values', async () => {
+    const calls = stubFetch((url) => (url.includes('/workspaces') ? WORKSPACES : []))
+    const wrapper = await mountPage('/workspaces', WorkspacesPage)
+    await wrapper.find('[data-testid="new-workspace"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="workspace-name"]').setValue('Draft Workspace')
+    await wrapper.find('[data-action="cancel-create-workspace"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('dialog').exists()).toBe(false)
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+
+    // Reopen: values are retained (consistent with other app dialogs like import).
+    await wrapper.find('[data-testid="new-workspace"]').trigger('click')
+    await flushPromises()
+    expect((wrapper.find('[data-testid="workspace-name"]').element as HTMLInputElement).value).toBe('Draft Workspace')
+  })
+
+  it('creates a workspace from the modal, closes it, resets fields, and activates the new workspace', async () => {
+    let workspaces = [...WORKSPACES]
     const calls = stubFetch((url, opts) => {
       if (url.includes('/workspaces') && opts?.method === 'POST') {
-        return { id: 'ws-new', name: 'Smith Consulting' }
+        const body = JSON.parse(opts.body ?? '{}') as { name?: string; description?: string; instructions?: string }
+        const created = { id: 'ws-new', name: body.name ?? 'New', description: body.description, instructions: body.instructions, username: 'alice', createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z', agentCount: 0, skillCount: 0 }
+        workspaces = [...workspaces, created]
+        return created
       }
-      return url.includes('/workspaces') ? WORKSPACES : []
+      return url.includes('/workspaces') ? workspaces : []
     })
     const wrapper = await mountPage('/workspaces', WorkspacesPage)
+    await wrapper.find('[data-testid="new-workspace"]').trigger('click')
+    await flushPromises()
     await wrapper.find('[data-testid="workspace-name"]').setValue('Smith Consulting')
+    await wrapper.find('[data-testid="workspace-description"]').setValue('Consulting')
+    await wrapper.find('[data-testid="workspace-instructions"]').setValue('Be crisp.')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
-    const post = calls.find((c) => c.method === 'POST')
-    expect(post?.url).toContain('/workspaces')
-    expect(post?.body).toContain('Smith Consulting')
+    await flushPromises()
+
+    const posts = calls.filter((c) => c.method === 'POST' && c.url.includes('/workspaces'))
+    expect(posts).toHaveLength(1)
+    expect(posts[0]?.body).toContain('Smith Consulting')
+
+    // Success closes modal, resets fields, activates new workspace, and refreshes list.
+    expect(wrapper.find('dialog').exists()).toBe(false)
+    expect(currentWorkspaceId()).toBe('ws-new')
+    expect(wrapper.text()).toContain('Smith Consulting')
+    const newRow = wrapper.findAll('[data-item-id]').find((r) => r.attributes('data-item-id') === 'ws-new')
+    expect(newRow?.text()).toContain('Active')
+
+    // Reopen: fields reset after success.
+    await wrapper.find('[data-testid="new-workspace"]').trigger('click')
+    await flushPromises()
+    expect((wrapper.find('[data-testid="workspace-name"]').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('shows an inline error on create failure, keeps values, and does not duplicate submit', async () => {
+    const calls: Call[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, opts?: { method?: string; body?: string; headers?: Record<string, string> }) => {
+      const path = String(url)
+      calls.push({ url: path, method: opts?.method ?? 'GET', body: opts?.body, headers: opts?.headers })
+      if (path.includes('/workspaces') && opts?.method === 'POST') {
+        return { ok: false, status: 500, json: async () => ({ error: 'boom' }) }
+      }
+      return { ok: true, json: async () => (path.includes('/workspaces') ? WORKSPACES : []) }
+    }))
+
+    const wrapper = await mountPage('/workspaces', WorkspacesPage)
+    await wrapper.find('[data-testid="new-workspace"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="workspace-name"]').setValue('Broken Workspace')
+
+    const form = wrapper.find('form')
+    await form.trigger('submit')
+    await flushPromises()
+
+    // Inline error shown, modal stays open, values kept.
+    const alert = wrapper.find('dialog [role="alert"]')
+    expect(alert.exists()).toBe(true)
+    expect(alert.text()).toContain('Could not create the workspace.')
+    expect(wrapper.find('dialog').exists()).toBe(true)
+    expect((wrapper.find('[data-testid="workspace-name"]').element as HTMLInputElement).value).toBe('Broken Workspace')
+
+    // Busy state is not stuck.
+    const submit = wrapper.find('[data-testid="create-workspace-submit"]')
+    expect((submit.element as HTMLButtonElement).disabled).toBe(false)
+    expect(submit.text()).toContain('Create workspace')
+
+    // Only the one submit was sent (no duplicate).
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
   })
 })
 
