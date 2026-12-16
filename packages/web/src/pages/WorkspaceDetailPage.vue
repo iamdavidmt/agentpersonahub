@@ -146,7 +146,7 @@ onMounted(load)
       <section class="mt-10 border-t border-border pt-6" aria-label="Workspace skills">
         <div class="flex items-baseline justify-between gap-3">
           <h2 class="text-xl font-semibold tracking-tight">Skills in this workspace</h2>
-          <RouterLink to="/my-skills/new" class="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">+ New skill</RouterLink>
+          <RouterLink to="/skills/new" class="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">+ New skill</RouterLink>
         </div>
         <p v-if="!overview?.skills.length" class="mt-3 text-sm text-muted-foreground">
           No skills belong to this workspace yet. Create one here, or clone a global skill in.
