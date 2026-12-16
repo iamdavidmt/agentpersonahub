@@ -44,6 +44,25 @@ beforeEach(async () => {
 })
 
 describe('PersonasPage', () => {
+  it('offers a retry when the API request fails', async () => {
+    let attempts = 0
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      attempts++
+      if (attempts === 1) {
+        return { ok: false, status: 500, json: async () => ({ code: 'ERROR', message: 'boom' }) }
+      }
+      return { ok: true, json: async () => [] }
+    }))
+    const wrapper = mount(PersonasPage, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toContain('Could not reach the API')
+
+    await wrapper.find('[data-action="retry"]').trigger('click')
+    await flushPromises()
+    expect(attempts).toBeGreaterThanOrEqual(2)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('renders agents returned by the API', async () => {
     const wrapper = mount(PersonasPage, {
       global: { plugins: [router] },

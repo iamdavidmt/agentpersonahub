@@ -292,7 +292,10 @@ onMounted(async () => {
     </form>
 
     <p v-if="loading" class="mt-8 text-muted-foreground">Loading personas…</p>
-    <p v-else-if="error" class="mt-8 text-destructive">{{ error }}</p>
+    <div v-else-if="error" role="alert" class="mt-5 flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
+      <span class="text-destructive">{{ error }}</span>
+      <button type="button" data-action="retry" class="font-medium text-primary hover:underline" @click="load">Retry</button>
+    </div>
     <template v-else-if="filter === 'mine'">
       <template v-if="agents.length">
         <div class="mt-4 flex flex-wrap items-center gap-2">

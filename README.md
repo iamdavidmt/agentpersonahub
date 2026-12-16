@@ -407,7 +407,8 @@ The Personas page (`/personas`) is the main persona surface: browse all personas
 switch to **Mine** (`/personas?filter=mine`) to manage personas created with your
 username (edit/export/delete with confirmation, plus **+ New persona** and
 **Import persona**), and use `/personas/new` to create one. My Personas
-(`/my-personas`) remains as a legacy redirect for now. Persona profiles present
+(`/my-personas`) still exists for now; it will become a legacy redirect in the
+final cleanup. Persona profiles present
 the persona as scannable cards with sticky section navigation, a header with
 avatar/username/revision/licence, an **Edit Persona** editor page (per-section
 save), and a **Source** tab showing the actual `persona.md`/`manifest.json`.
