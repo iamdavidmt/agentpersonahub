@@ -75,7 +75,7 @@ describe('HomePage', () => {
         plugins: [router],
       },
     })
-    expect(wrapper.text()).toContain('Browse the registry')
+    expect(wrapper.text()).toContain('Browse personas')
     expect(wrapper.text()).toContain('Get Started')
   })
 

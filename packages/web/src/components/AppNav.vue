@@ -13,8 +13,8 @@ const workspaceInput = ref(currentWorkspaceId())
 function commitUsername(): void {
   setUsername(usernameInput.value)
   usernameInput.value = currentUsername()
-  // Identity scopes "My Personas"/"My Skills",
-  // so reload to refetch with the new X-Username header.
+  // Identity scopes the "Mine" filters on Personas/Skills;
+  // reload to refetch with the new X-Username header.
   window.location.reload()
 }
 
@@ -42,12 +42,9 @@ onMounted(async () => {
             </span>
           </RouterLink>
           <nav class="hidden md:flex items-center gap-6 text-sm text-muted-foreground">
-            <RouterLink to="/explore" class="hover:text-foreground transition-colors">Explore</RouterLink>
             <RouterLink to="/personas" class="hover:text-foreground transition-colors">Personas</RouterLink>
             <RouterLink to="/skills" class="hover:text-foreground transition-colors">Skills</RouterLink>
             <RouterLink to="/workspaces" class="hover:text-foreground transition-colors">Workspaces</RouterLink>
-            <RouterLink to="/my-personas" class="hover:text-foreground transition-colors">My Personas</RouterLink>
-            <RouterLink to="/my-skills" class="hover:text-foreground transition-colors">My Skills</RouterLink>
             <RouterLink to="/integrate" class="hover:text-foreground transition-colors">Integrate</RouterLink>
             <RouterLink to="/audit" class="hover:text-foreground transition-colors">Audit log</RouterLink>
           </nav>
