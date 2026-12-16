@@ -302,4 +302,46 @@ describe('PersonasPage', () => {
     expect(post).toBeTruthy()
     expect(post!.body).toContain('persona.md')
   })
+
+  it('sorts personas in the Mine view', async () => {
+    const mine = [
+      {
+        id: 'a1', slug: 'alpha', ownerId: 'local-user', username: 'localdev',
+        name: 'Alpha', description: 'Older.', tags: [],
+        revision: 1, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'a2', slug: 'zeta', ownerId: 'local-user', username: 'localdev',
+        name: 'Zeta', description: 'Newer.', tags: [],
+        revision: 2, createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-03T00:00:00.000Z',
+      },
+    ]
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () => (String(url).includes('scope=mine') ? mine : []),
+    })))
+    const wrapper = mount(PersonasPage, { global: { plugins: [router] } })
+    await flushPromises()
+    await wrapper.find('[data-filter="mine"]').trigger('click')
+    await flushPromises()
+
+    let rows = wrapper.findAll('[data-item-row]')
+    expect(rows[0]!.text()).toContain('Zeta')
+    await wrapper.find('[data-testid="manage-sort"]').setValue('name')
+    rows = wrapper.findAll('[data-item-row]')
+    expect(rows[0]!.text()).toContain('Alpha')
+  })
+
+  it('offers create and import in the Mine empty state', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [] })))
+    const wrapper = mount(PersonasPage, { global: { plugins: [router] } })
+    await flushPromises()
+    await wrapper.find('[data-filter="mine"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('No personas yet')
+    expect(wrapper.find('[data-action="empty-create"]').attributes('href')).toBe('/personas/new')
+    await wrapper.find('[data-action="empty-import"]').trigger('click')
+    expect(wrapper.find('dialog#import-persona-panel').exists()).toBe(true)
+  })
 })

@@ -15,6 +15,7 @@ import {
 
 type PersonaFilter = 'all' | 'mine'
 type ScopeKindFilter = 'available' | 'global' | 'workspace'
+type SortMode = 'updated' | 'name' | 'created'
 
 const FILTERS: Array<{ id: PersonaFilter; label: string; hint: string }> = [
   { id: 'all', label: 'All personas', hint: 'Every persona in this registry.' },
@@ -35,6 +36,7 @@ const loading = ref(true)
 const error = ref('')
 const filter = ref<PersonaFilter>(route.query['filter'] === 'mine' ? 'mine' : 'all')
 const scopeKind = ref<ScopeKindFilter>('available')
+const sortMode = ref<SortMode>('updated')
 const workspaces = ref<Workspace[]>([])
 const workspaceNames = computed(() => workspaceNameMap(workspaces.value))
 const activeWorkspaceId = currentWorkspaceId()
@@ -48,6 +50,22 @@ const openMenuId = ref<string | null>(null)
 const confirmDeleteId = ref<string | null>(null)
 
 const activeHint = computed(() => FILTERS.find((f) => f.id === filter.value)?.hint ?? '')
+
+const displayedAgents = computed(() => {
+  if (filter.value !== 'mine') return agents.value
+  const list = [...agents.value]
+  switch (sortMode.value) {
+    case 'name':
+      list.sort((a, b) => a.name.localeCompare(b.name))
+      break
+    case 'created':
+      list.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      break
+    default:
+      list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }
+  return list
+})
 
 async function load(): Promise<void> {
   loading.value = true
@@ -275,95 +293,127 @@ onMounted(async () => {
 
     <p v-if="loading" class="mt-8 text-muted-foreground">Loading personas…</p>
     <p v-else-if="error" class="mt-8 text-destructive">{{ error }}</p>
-    <p v-else-if="agents.length === 0" class="mt-8 text-muted-foreground">No personas found.</p>
-    <div v-else-if="filter === 'mine'" class="mt-6 border-t border-border">
-      <article
-        v-for="agent in agents"
-        :key="agent.id"
-        data-item-row
-        :data-item-id="agent.id"
-        class="border-b border-border py-5"
-      >
-        <div class="flex flex-wrap items-start gap-3">
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <RouterLink
-                v-if="agent.username"
-                :to="`/${agent.username}/${agent.slug}`"
-                class="text-lg font-semibold tracking-tight hover:text-primary"
-              >
-                {{ agent.name }}
-              </RouterLink>
-              <span v-else class="text-lg font-semibold tracking-tight">{{ agent.name }}</span>
-            </div>
-            <p class="mt-1 max-w-prose text-sm text-muted-foreground line-clamp-2">{{ agent.description }}</p>
-            <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span data-testid="scope-label" class="rounded-full border border-border px-1.5 py-0.5 font-medium text-foreground">{{ scopeLabel(agent, workspaceNames) }}</span>
-              <span v-if="agent.username">@{{ agent.username }}</span>
-              <span v-if="agent.licence" class="font-mono">{{ agent.licence }}</span>
-              <span v-if="agent.revision !== undefined" class="font-mono">rev {{ agent.revision }}</span>
-              <span v-if="formatDate(agent.updatedAt)">Updated {{ formatDate(agent.updatedAt) }}</span>
-              <span v-for="tag in agent.tags" :key="tag">#{{ tag }}</span>
-              <span v-if="agentSkills(agent).length">
-                {{ agentSkills(agent).length }} skill{{ agentSkills(agent).length === 1 ? '' : 's' }}
-              </span>
-            </p>
-          </div>
+    <template v-else-if="filter === 'mine'">
+      <template v-if="agents.length">
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          <select
+            v-model="sortMode"
+            data-testid="manage-sort"
+            aria-label="Sort personas"
+            class="ml-auto rounded-md border border-input bg-background px-2 py-2 text-sm"
+          >
+            <option value="updated">Recently updated</option>
+            <option value="created">Newest first</option>
+            <option value="name">Name A–Z</option>
+          </select>
+        </div>
+        <div class="mt-2 border-t border-border">
+          <article
+            v-for="agent in displayedAgents"
+            :key="agent.id"
+            data-item-row
+            :data-item-id="agent.id"
+            class="border-b border-border py-5"
+          >
+            <div class="flex flex-wrap items-start gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <RouterLink
+                    v-if="agent.username"
+                    :to="`/${agent.username}/${agent.slug}`"
+                    class="text-lg font-semibold tracking-tight hover:text-primary"
+                  >
+                    {{ agent.name }}
+                  </RouterLink>
+                  <span v-else class="text-lg font-semibold tracking-tight">{{ agent.name }}</span>
+                </div>
+                <p class="mt-1 max-w-prose text-sm text-muted-foreground line-clamp-2">{{ agent.description }}</p>
+                <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <span data-testid="scope-label" class="rounded-full border border-border px-1.5 py-0.5 font-medium text-foreground">{{ scopeLabel(agent, workspaceNames) }}</span>
+                  <span v-if="agent.username">@{{ agent.username }}</span>
+                  <span v-if="agent.licence" class="font-mono">{{ agent.licence }}</span>
+                  <span v-if="agent.revision !== undefined" class="font-mono">rev {{ agent.revision }}</span>
+                  <span v-if="formatDate(agent.updatedAt)">Updated {{ formatDate(agent.updatedAt) }}</span>
+                  <span v-for="tag in agent.tags" :key="tag">#{{ tag }}</span>
+                  <span v-if="agentSkills(agent).length">
+                    {{ agentSkills(agent).length }} skill{{ agentSkills(agent).length === 1 ? '' : 's' }}
+                  </span>
+                </p>
+              </div>
 
-          <div class="flex shrink-0 flex-wrap items-center gap-2">
-            <RouterLink
-              v-if="agent.username"
-              :to="`/${agent.username}/${agent.slug}/edit`"
-              class="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
-            >
-              Edit persona
-            </RouterLink>
-            <div class="relative" @focusout="onMenuFocusOut">
-              <button
-                type="button"
-                data-action="more-menu"
-                aria-haspopup="menu"
-                :aria-expanded="openMenuId === agent.id"
-                class="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
-                @click="toggleMenu(agent.id)"
-              >
-                More ▾
-              </button>
-              <div
-                v-if="openMenuId === agent.id"
-                role="menu"
-                class="absolute right-0 top-full z-20 mt-1 w-60 rounded-md border border-border bg-background p-1 shadow-lg"
-              >
-                <template v-if="confirmDeleteId !== agent.id">
-                  <button type="button" role="menuitem" data-action="export-markdown" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportMarkdown(agent)">
-                    Export persona.md
+              <div class="flex shrink-0 flex-wrap items-center gap-2">
+                <RouterLink
+                  v-if="agent.username"
+                  :to="`/${agent.username}/${agent.slug}/edit`"
+                  class="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
+                >
+                  Edit persona
+                </RouterLink>
+                <div class="relative" @focusout="onMenuFocusOut">
+                  <button
+                    type="button"
+                    data-action="more-menu"
+                    aria-haspopup="menu"
+                    :aria-expanded="openMenuId === agent.id"
+                    class="rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
+                    @click="toggleMenu(agent.id)"
+                  >
+                    More ▾
                   </button>
-                  <button type="button" role="menuitem" data-action="export-bundle" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportBundle(agent)">
-                    Export bundle (JSON)
-                  </button>
-                  <hr class="my-1 border-border" />
-                  <button type="button" role="menuitem" data-action="delete-item" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm text-destructive hover:bg-muted" @click="askDelete(agent.id)">
-                    Delete persona…
-                  </button>
-                </template>
-                <template v-else>
-                  <p class="px-2 py-1.5 text-sm">Delete <span class="font-medium">{{ agent.name }}</span> permanently?</p>
-                  <div class="flex gap-2 px-2 pb-1.5 pt-1">
-                    <button type="button" data-action="confirm-delete" class="rounded-md border border-destructive/50 px-2.5 py-1 text-sm font-medium text-destructive hover:bg-muted" @click="remove(agent)">
-                      Delete permanently
-                    </button>
-                    <button type="button" data-action="cancel-delete" class="rounded-md border border-border px-2.5 py-1 text-sm hover:bg-muted" @click="confirmDeleteId = null">
-                      Cancel
-                    </button>
+                  <div
+                    v-if="openMenuId === agent.id"
+                    role="menu"
+                    class="absolute right-0 top-full z-20 mt-1 w-60 rounded-md border border-border bg-background p-1 shadow-lg"
+                  >
+                    <template v-if="confirmDeleteId !== agent.id">
+                      <button type="button" role="menuitem" data-action="export-markdown" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportMarkdown(agent)">
+                        Export persona.md
+                      </button>
+                      <button type="button" role="menuitem" data-action="export-bundle" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted" @click="exportBundle(agent)">
+                        Export bundle (JSON)
+                      </button>
+                      <hr class="my-1 border-border" />
+                      <button type="button" role="menuitem" data-action="delete-item" class="block w-full rounded-lg px-2 py-1.5 text-left text-sm text-destructive hover:bg-muted" @click="askDelete(agent.id)">
+                        Delete persona…
+                      </button>
+                    </template>
+                    <template v-else>
+                      <p class="px-2 py-1.5 text-sm">Delete <span class="font-medium">{{ agent.name }}</span> permanently?</p>
+                      <div class="flex gap-2 px-2 pb-1.5 pt-1">
+                        <button type="button" data-action="confirm-delete" class="rounded-md border border-destructive/50 px-2.5 py-1 text-sm font-medium text-destructive hover:bg-muted" @click="remove(agent)">
+                          Delete permanently
+                        </button>
+                        <button type="button" data-action="cancel-delete" class="rounded-md border border-border px-2.5 py-1 text-sm hover:bg-muted" @click="confirmDeleteId = null">
+                          Cancel
+                        </button>
+                      </div>
+                    </template>
                   </div>
-                </template>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
 
-      </article>
-    </div>
+          </article>
+        </div>
+      </template>
+      <div v-else class="mt-8 rounded-lg border border-dashed border-border px-4 py-10 text-center">
+        <h2 class="text-lg font-semibold">No personas yet</h2>
+        <p class="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+          Create your first persona here, import a portable persona bundle, or let your agent
+          create one through MCP. A persona is who it serves and how it behaves — skills
+          and tools attach separately.
+        </p>
+        <div class="mt-4 flex justify-center gap-2">
+          <RouterLink to="/personas/new" data-action="empty-create" class="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+            Create your first persona
+          </RouterLink>
+          <button type="button" data-action="empty-import" class="rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-muted" @click="toggleImport">
+            Import a persona
+          </button>
+        </div>
+      </div>
+    </template>
+    <p v-else-if="agents.length === 0" class="mt-8 text-muted-foreground">No personas found.</p>
     <div v-else class="mt-6 border-t border-border">
       <PersonaCard v-for="agent in agents" :key="agent.id" :agent="agent" :workspace-name="agent.workspaceId ? workspaceNames.get(agent.workspaceId) : undefined" />
     </div>
