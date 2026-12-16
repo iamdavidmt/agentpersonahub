@@ -132,7 +132,7 @@ onMounted(load)
       <section class="mt-10 border-t border-border pt-6" aria-label="Workspace personas">
         <div class="flex items-baseline justify-between gap-3">
           <h2 class="text-xl font-semibold tracking-tight">Personas in this workspace</h2>
-          <RouterLink to="/my-personas/new" class="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">+ New persona</RouterLink>
+          <RouterLink to="/personas/new" class="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">+ New persona</RouterLink>
         </div>
         <p v-if="!overview?.agents.length" class="mt-3 text-sm text-muted-foreground">
           No personas belong to this workspace yet. Create one (it saves here by default),

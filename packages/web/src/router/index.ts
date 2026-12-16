@@ -21,6 +21,11 @@ export const router = createRouter({
       component: () => import('@/pages/PersonasPage.vue'),
     },
     {
+      // Must precede /:username/:agentSlug-style catch routes and keeps creation on Personas.
+      path: '/personas/new',
+      component: () => import('@/pages/PersonaNewPage.vue'),
+    },
+    {
       // Legacy term for the personas listing; redirect so old links keep working.
       path: '/agents',
       redirect: '/personas',

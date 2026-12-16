@@ -282,7 +282,7 @@ async function remove(): Promise<void> {
   }
   try {
     await api.delete(`/agents/${agent.value.id}`)
-    await router.push('/my-personas')
+    await router.push('/personas?filter=mine')
   } catch {
     error.value = 'Could not delete this persona.'
   }

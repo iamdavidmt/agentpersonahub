@@ -2,16 +2,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import PersonasPage from '../src/pages/PersonasPage.vue'
+import PersonaNewPage from '../src/pages/PersonaNewPage.vue'
 
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [
     { path: '/personas', component: PersonasPage },
+    { path: '/personas/new', component: PersonaNewPage },
+    { path: '/my-personas', component: { template: '<div />' } },
+    { path: '/:username/:agentSlug/edit', component: { template: '<div />' } },
     { path: '/:username/:agentSlug', component: { template: '<div />' } },
   ],
 })
 
-beforeEach(() => {
+beforeEach(async () => {
+  await router.push('/personas')
+  await router.isReady()
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => ({
@@ -204,5 +210,96 @@ describe('PersonasPage', () => {
     })
     await flushPromises()
     expect(wrapper.text()).toContain('No personas found.')
+  })
+
+  it('exposes create and import entry points on the Personas page', async () => {
+    const wrapper = mount(PersonasPage, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const create = wrapper.find('[data-testid="new-persona"]')
+    expect(create.exists()).toBe(true)
+    expect(create.attributes('href')).toBe('/personas/new')
+
+    await wrapper.find('[data-testid="toggle-import"]').trigger('click')
+    const dialog = wrapper.find('dialog#import-persona-panel')
+    expect(dialog.exists()).toBe(true)
+    expect(dialog.classes()).toContain('bg-background')
+    expect(dialog.classes()).toContain('text-foreground')
+  })
+
+  it('shows management actions on Mine and supports export/delete with confirmation', async () => {
+    const mine = {
+      id: 'agent-2', slug: 'rob', ownerId: 'local-user', username: 'localdev',
+      name: 'Rob', description: 'Private advisor.', tags: ['product'],
+      revision: 3, createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-03T00:00:00.000Z',
+    }
+    const calls: Array<{ url: string; method: string; body?: string }> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, opts?: { method?: string; body?: string }) => {
+      const path = String(url)
+      calls.push({ url: path, method: opts?.method ?? 'GET', body: opts?.body })
+      if (opts?.method === 'DELETE') return { ok: true, json: async () => ({}) }
+      if (path.includes('scope=mine')) return { ok: true, json: async () => [mine] }
+      return { ok: true, json: async () => [] }
+    }))
+
+    const createObjectURL = vi.fn(() => 'blob:test')
+    const revokeObjectURL = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true })
+    const click = vi.fn()
+    const originalCreateElement = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+      const el = originalCreateElement(tagName)
+      if (tagName.toLowerCase() === 'a') {
+        ;(el as HTMLAnchorElement).click = click as never
+      }
+      return el
+    })
+
+    const wrapper = mount(PersonasPage, { global: { plugins: [router] } })
+    await flushPromises()
+    await wrapper.find('[data-filter="mine"]').trigger('click')
+    await flushPromises()
+
+    const row = wrapper.find('[data-item-row]')
+    expect(row.exists()).toBe(true)
+    expect(row.text()).toContain('Edit persona')
+    expect(row.find('a[href="/localdev/rob/edit"]').exists()).toBe(true)
+
+    await row.find('[data-action="more-menu"]').trigger('click')
+    await row.find('[data-action="export-markdown"]').trigger('click')
+    await row.find('[data-action="more-menu"]').trigger('click')
+    await row.find('[data-action="export-bundle"]').trigger('click')
+    expect(createObjectURL).toHaveBeenCalledTimes(2)
+    expect(click).toHaveBeenCalledTimes(2)
+
+    await row.find('[data-action="more-menu"]').trigger('click')
+    await row.find('[data-action="delete-item"]').trigger('click')
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    await row.find('[data-action="confirm-delete"]').trigger('click')
+    await flushPromises()
+    expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('/agents/agent-2'))).toBe(true)
+  })
+
+  it('imports a persona from pasted markdown on the Personas page', async () => {
+    const calls: Array<{ url: string; method: string; body?: string }> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, opts?: { method?: string; body?: string }) => {
+      const path = String(url)
+      calls.push({ url: path, method: opts?.method ?? 'GET', body: opts?.body })
+      if (opts?.method === 'POST') return { ok: true, json: async () => ({ id: 'imported' }) }
+      if (path.includes('scope=mine')) return { ok: true, json: async () => [] }
+      return { ok: true, json: async () => [] }
+    }))
+    const wrapper = mount(PersonasPage, { global: { plugins: [router] } })
+    await flushPromises()
+    await wrapper.find('[data-filter="mine"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="toggle-import"]').trigger('click')
+    await wrapper.find('textarea[aria-label="Persona bundle text"]').setValue('---\nname: Imported\n---\n# Imported')
+    await wrapper.findAll('button').find((b) => b.text().includes('Import persona') && b.attributes('type') === 'button' && !b.attributes('data-testid'))!.trigger('click')
+    await flushPromises()
+    const post = calls.find((c) => c.method === 'POST' && c.url.includes('/agents/import'))
+    expect(post).toBeTruthy()
+    expect(post!.body).toContain('persona.md')
   })
 })

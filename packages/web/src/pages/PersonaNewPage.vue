@@ -30,14 +30,14 @@ async function create(payload: AgentEditorPayload): Promise<void> {
     scope: destination.value ? 'workspace' : 'global',
     workspaceId: destination.value || undefined,
   })
-  await router.push('/my-personas')
+  await router.push('/personas?filter=mine')
 }
 </script>
 
 <template>
   <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-10">
-    <RouterLink to="/my-personas" class="text-sm text-muted-foreground hover:text-foreground">
-      ← Back to My Personas
+    <RouterLink to="/personas?filter=mine" class="text-sm text-muted-foreground hover:text-foreground">
+      ← Back to Personas
     </RouterLink>
     <h1 class="mt-4 text-2xl font-bold tracking-tight">New persona</h1>
     <p class="mt-1 text-muted-foreground">
@@ -65,7 +65,7 @@ async function create(payload: AgentEditorPayload): Promise<void> {
         title="Create a new persona"
         submit-label="Create persona"
         :on-submit="create"
-        @cancel="router.push('/my-personas')"
+        @cancel="router.push('/personas?filter=mine')"
       />
     </div>
   </div>
