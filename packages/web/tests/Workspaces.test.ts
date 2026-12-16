@@ -12,14 +12,14 @@ const router = createRouter({
   routes: [
     { path: '/workspaces', component: WorkspacesPage },
     { path: '/workspaces/:id', component: WorkspaceDetailPage },
-    { path: '/my-personas/new', component: PersonaNewPage },
-    { path: '/my-personas', component: { template: '<div />' } },
+    { path: '/personas/new', component: PersonaNewPage },
+    { path: '/my-personas/new', redirect: '/personas/new' },
     { path: '/', component: { template: '<div />' } },
-    { path: '/explore', component: { template: '<div />' } },
+    { path: '/explore', redirect: '/' },
     { path: '/personas', component: { template: '<div />' } },
     { path: '/skills', component: { template: '<div />' } },
-    { path: '/my-personas', component: { template: '<div />' } },
-    { path: '/my-skills', component: { template: '<div />' } },
+    { path: '/my-personas', redirect: '/personas?filter=mine' },
+    { path: '/my-skills', redirect: '/skills?filter=mine' },
     { path: '/integrate', component: { template: '<div />' } },
     { path: '/audit', component: { template: '<div />' } },
   ],
@@ -137,7 +137,7 @@ describe('workspace selector and create destination', () => {
       if (url.includes('/agents') && opts?.method === 'POST') return { id: 'a9' }
       return []
     })
-    const wrapper = await mountPage('/my-personas/new', PersonaNewPage)
+    const wrapper = await mountPage('/personas/new', PersonaNewPage)
     const destination = wrapper.find('[data-testid="persona-destination"]')
     expect(destination.exists()).toBe(true)
     expect(wrapper.text()).toContain('Destination')

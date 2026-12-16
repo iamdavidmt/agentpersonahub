@@ -3,14 +3,13 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import PersonaDetailPage from '../src/pages/PersonaDetailPage.vue'
 import SkillDetailPage from '../src/pages/SkillDetailPage.vue'
-import MyPersonasPage from '../src/pages/MyPersonasPage.vue'
 import PersonaNewPage from '../src/pages/PersonaNewPage.vue'
 
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [
-    { path: '/my-personas', component: MyPersonasPage },
-    { path: '/my-personas/new', component: PersonaNewPage },
+    { path: '/personas/new', component: PersonaNewPage },
+    { path: '/my-personas/new', redirect: '/personas/new' },
     { path: '/:username/:agentSlug/:revisionRef', component: PersonaDetailPage },
     { path: '/:username/:agentSlug', component: PersonaDetailPage },
     { path: '/skills/:username/:skillSlug/:revisionRef', component: SkillDetailPage },
@@ -295,7 +294,7 @@ describe('PersonaNewPage persona form', () => {
       if (path.includes('/agents?scope=mine')) return { ok: true, json: async () => [] }
       return { ok: true, json: async () => ({}) }
     }))
-    router.push('/my-personas/new')
+    router.push('/personas/new')
     await router.isReady()
     const wrapper = mount(PersonaNewPage, { global: { plugins: [router] } })
     await flushPromises()

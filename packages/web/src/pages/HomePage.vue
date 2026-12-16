@@ -72,10 +72,10 @@ onMounted(async () => {
         </p>
         <div class="mt-10 flex flex-wrap gap-4">
           <RouterLink
-            to="/explore"
+            to="/personas"
             class="rounded-md bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
           >
-            Browse the registry
+            Browse personas
           </RouterLink>
           <RouterLink
             :to="{ path: '/', hash: '#connect' }"
@@ -99,7 +99,7 @@ onMounted(async () => {
           <h2 class="font-display text-xl font-semibold tracking-tight">Could not load personas from the registry.</h2>
           <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
             Is the API running? You can still
-            <RouterLink to="/explore" class="font-medium text-primary hover:underline">browse the registry</RouterLink>
+            <RouterLink to="/personas" class="font-medium text-primary hover:underline">browse personas</RouterLink>
             once it is reachable.
           </p>
         </div>
@@ -111,7 +111,7 @@ onMounted(async () => {
             harness via MCP.
           </p>
           <RouterLink
-            to="/my-personas/new"
+            to="/personas/new"
             class="mt-4 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           >
             Create your first persona

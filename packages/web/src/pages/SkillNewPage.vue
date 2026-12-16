@@ -28,14 +28,14 @@ async function create(payload: SkillEditorPayload): Promise<void> {
     scope: destination.value ? 'workspace' : 'global',
     workspaceId: destination.value || undefined,
   })
-  await router.push('/my-skills')
+  await router.push('/skills?filter=mine')
 }
 </script>
 
 <template>
   <div class="mx-auto max-w-2xl px-4 sm:px-6 lg:px-8 py-10">
-    <RouterLink to="/my-skills" class="text-sm text-muted-foreground hover:text-foreground">
-      ← Back to My Skills
+    <RouterLink to="/skills?filter=mine" class="text-sm text-muted-foreground hover:text-foreground">
+      ← Back to Skills
     </RouterLink>
     <h1 class="mt-4 text-2xl font-bold tracking-tight">New skill</h1>
     <p class="mt-1 text-muted-foreground">
@@ -63,7 +63,7 @@ async function create(payload: SkillEditorPayload): Promise<void> {
         title="Create skill"
         submit-label="Create skill"
         :on-submit="create"
-        @cancel="router.push('/my-skills')"
+        @cancel="router.push('/skills?filter=mine')"
       />
     </div>
   </div>
