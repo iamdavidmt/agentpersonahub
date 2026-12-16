@@ -30,6 +30,10 @@ export const router = createRouter({
       component: () => import('@/pages/SkillsPage.vue'),
     },
     {
+      path: '/skills/new',
+      component: () => import('@/pages/SkillNewPage.vue'),
+    },
+    {
       path: '/integrate',
       component: () => import('@/pages/IntegratePage.vue'),
     },
