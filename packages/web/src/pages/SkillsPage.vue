@@ -220,7 +220,7 @@ onMounted(async () => {
       </span>
     </div>
 
-    <div v-if="error" role="alert" class="mt-5 flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
+    <div v-if="error && mineMode" role="alert" class="mt-5 flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm">
       <span class="text-destructive">{{ error }}</span>
       <button type="button" data-action="retry" class="font-medium text-primary hover:underline" @click="load">Retry</button>
     </div>
@@ -357,10 +357,10 @@ onMounted(async () => {
     </template>
 
     <p v-if="loading" class="mt-8 text-muted-foreground">Loading skills…</p>
-    <p v-else-if="error && !mineMode" class="mt-8 text-destructive">{{ error }}</p>
-    <p v-else-if="!mineMode && filteredSkills.length === 0" class="mt-8 text-muted-foreground">No skills found.</p>
+    <p v-else-if="error" class="mt-8 text-destructive">{{ error }}</p>
+    <p v-else-if="!mineMode && skills.length === 0" class="mt-8 text-muted-foreground">No skills found.</p>
     <div v-else-if="!mineMode" class="mt-6 border-t border-border">
-      <SkillCard v-for="skill in filteredSkills" :key="skill.id" :skill="skill" :workspace-name="skill.workspaceId ? workspaceNames.get(skill.workspaceId) : undefined" />
+      <SkillCard v-for="skill in skills" :key="skill.id" :skill="skill" :workspace-name="skill.workspaceId ? workspaceNames.get(skill.workspaceId) : undefined" />
     </div>
 
     <div

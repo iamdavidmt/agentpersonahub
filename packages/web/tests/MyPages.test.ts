@@ -268,6 +268,42 @@ describe('Skills page management (Mine filter)', () => {
   })
 })
 
+describe('Skills page browsing (All filter)', () => {
+  it('renders API search results without re-filtering them client-side', async () => {
+    const match = {
+      id: 's-instructions', slug: 'instructions-match', ownerId: 'local-user', username: 'localdev',
+      name: 'Instructions Match', description: 'No query words here.', instructions: 'Use special handling.',
+      tags: ['other'], visibility: 'public', revision: 1, forkCount: 0, category: 'other',
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-03T00:00:00.000Z',
+    }
+    const fetches: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, opts?: { method?: string; body?: string }) => {
+      fetches.push(String(url))
+      if (opts?.method && opts.method !== 'GET') return { ok: true, json: async () => ({}) }
+      return { ok: true, json: async () => (String(url).includes('search=special') ? [match] : []) }
+    }))
+    const wrapper = await mountPage('/skills', SkillsPage)
+
+    await wrapper.find('input[type="search"]').setValue('special')
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(fetches.some((u) => u.includes('search=special'))).toBe(true)
+    expect(wrapper.text()).toContain('Instructions Match')
+  })
+
+  it('shows a single error message in the All view', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({ code: 'ERROR', message: 'boom' }),
+    })))
+    const wrapper = await mountPage('/skills', SkillsPage)
+    await flushPromises()
+    expect(wrapper.text().match(/Could not reach the API\. Is `pnpm dev` running\?/g)).toHaveLength(1)
+  })
+})
+
 describe('create flows live on their own pages (not modals)', () => {
   it('new persona links to /my-personas/new; no dialog on My Personas', async () => {
     const calls: Call[] = []
