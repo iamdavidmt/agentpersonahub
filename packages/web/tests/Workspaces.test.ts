@@ -203,7 +203,7 @@ describe('workspace selector and create destination', () => {
     setWorkspaceId('ws-acme')
     expect(currentWorkspaceId()).toBe('ws-acme')
     setWorkspaceId('')
-    expect(currentWorkspaceId()).toBe('')
+    expect(currentWorkspaceId()).toBeUndefined()
   })
 
   it('the nav offers a workspace selector with the global library', async () => {
