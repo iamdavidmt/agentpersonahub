@@ -40,11 +40,12 @@ export function setUsername(username: string): void {
  */
 export const WORKSPACE_STORAGE_KEY = 'agenthub_workspace_id'
 
-export function currentWorkspaceId(): string {
+export function currentWorkspaceId(): string | undefined {
   try {
-    return localStorage.getItem(WORKSPACE_STORAGE_KEY)?.trim() ?? ''
+    const stored = localStorage.getItem(WORKSPACE_STORAGE_KEY)?.trim()
+    return stored ? stored : undefined
   } catch {
-    return ''
+    return undefined
   }
 }
 
