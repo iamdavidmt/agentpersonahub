@@ -54,7 +54,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends openjdk-17-jre-headless \
  && rm -rf /var/lib/apt/lists/*
 
-# Version baked in by the publish workflow (github tag or sha-<commit>);
+# Version baked in by the publish workflow (release tag on main, sha-<commit> on PRs);
 # empty for local builds, where the API falls back to the package version.
 # Deployment marker tells the web UI footer which update instructions fit.
 ARG AGENTPERSONAHUB_VERSION=

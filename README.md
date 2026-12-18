@@ -465,14 +465,16 @@ DYNAMODB_INTEGRATION=1 DYNAMODB_ENDPOINT=http://localhost:8000 \
   `lambda.zip` by the API build) and selects `DynamoRegistry`
   automatically in AWS; you'd provision a table with the schema in
   `packages/api/src/db/keys.ts` yourself. GitHub Actions CI and Docker
-  image publishing live in `.github/workflows/`. Pushing a `v*` tag
-  (e.g. `v0.1.0`) publishes version-tagged images (the exact release tag
-  `v0.1.0`, `:<version>`, `:<major>.<minor>`) for the single-container
-  image at the bare repo name — every push to `main` or a `v*` tag also
-  updates `:latest`; the split api/web/caddy images are no longer
+  image publishing live in `.github/workflows/`. Every push to `main`
+  automatically computes the next SemVer `v*` release tag from
+  Conventional Commits since the previous `v*` tag (`BREAKING CHANGE` /
+  `!:` → major, `feat:` → minor, otherwise patch), publishes the
+  single-container image at the bare repo name tagged with that release
+  tag (e.g. `:v0.2.0`), `:<version>`, `:<major>.<minor>`, `:sha-<commit>`,
+  and `:latest`, and then cuts the corresponding GitHub release with
+  auto-generated notes. The split api/web/caddy images are no longer
   published, though their Dockerfiles remain for local from-source
-  compose builds — and cuts a GitHub release with auto-generated notes;
-  suffix tags like `v0.1.0-rc.1` become prereleases. There is deliberately
+  compose builds. There is deliberately
   no login system — identity is a self-declared username recorded in
   the audit log (see [SECURITY.md](SECURITY.md)).
 - **Local mode trade-off:** with Docker, data persists in DynamoDB Local's

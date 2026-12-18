@@ -4,11 +4,12 @@ import type { DeploymentMode } from '@agenthub/shared'
 /**
  * Running app version + deployment mode (issue #37).
  *
- * Version source of truth is the `v*` git tag: the Docker publish workflow
- * bakes it into the images as AGENTPERSONAHUB_VERSION (release builds) or a
- * `sha-<commit>` value (main/PR builds). Source/host builds have no build
- * arg and fall back to this package's version. The value is resolved per
- * call so tests (and local overrides) can stub the env.
+ * Version source of truth is the `v*` release tag: the Docker publish
+ * workflow computes the next SemVer tag on `main` pushes and bakes it
+ * into the image as AGENTPERSONAHUB_VERSION (or `sha-<commit>` on PR
+ * builds). Source/host builds have no build arg and fall back to this
+ * package's version. The value is resolved per call so tests (and local
+ * overrides) can stub the env.
  */
 export const VERSION_ENV = 'AGENTPERSONAHUB_VERSION'
 export const DEPLOYMENT_ENV = 'AGENTPERSONAHUB_DEPLOYMENT'

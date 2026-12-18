@@ -3,8 +3,13 @@ name: Build and Publish Docker Image
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
+
+# Serialize pushes on main so concurrent merges never compute the same next
+# release tag; PR builds can cancel superseded runs on the same PR.
+concurrency:
+  group: docker-publish-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-and-push:
@@ -12,10 +17,19 @@ jobs:
     permissions:
       packages: write
       contents: read
+    outputs:
+      release_tag: ${{ steps.release_tag.outputs.tag }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine release tag
+        id: release_tag
+        if: github.event_name == 'push'
+        run: node .github/scripts/next-release-tag.mjs
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -36,12 +50,10 @@ jobs:
       # built or pushed (issue #40); their Dockerfiles remain for local
       # from-source compose builds (docker-compose.yml).
       #
-      # Image tags: :sha-<commit> on every build, plus :latest on every
-      # pushed build (main-branch and v* tag pushes; PR builds are built
-      # but not pushed). On v* tag pushes also the exact release tag
-      # (type=ref,event=tag, e.g. v0.1.0 — the tag the GitHub release
-      # below is created from), :<version> (e.g. 0.1.0; prereleases like
-      # v0.1.0-rc.1 keep their suffix) and :<major>.<minor> (e.g. 0.1).
+      # Image tags: :sha-<commit> on every build; on main pushes (which cut
+      # a GitHub release below) also the release tag (e.g. :v0.2.0),
+      # :<version> (e.g. :0.2.0), :<major>.<minor> (e.g. :0.2), and
+      # :latest. PR builds are built to verify the Dockerfile, not pushed.
       - name: Docker metadata (single container)
         id: meta-single
         uses: docker/metadata-action@v6
@@ -51,10 +63,12 @@ jobs:
             latest=false
           tags: |
             type=sha
-            type=ref,event=tag
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ steps.release_tag.outputs.tag }},enable=${{ github.event_name == 'push' }}
+            type=raw,value=${{ steps.release_tag.outputs.version }},enable=${{ github.event_name == 'push' }}
+            type=raw,value=${{ steps.release_tag.outputs.major_minor }},enable=${{ github.event_name == 'push' }}
             type=raw,value=latest,enable=${{ github.event_name == 'push' }}
+          labels: |
+            org.opencontainers.image.version=${{ github.event_name == 'push' && steps.release_tag.outputs.tag || format('sha-{0}', github.sha) }}
 
       - name: Build and push single-container image
         uses: docker/build-push-action@v7
@@ -63,10 +77,10 @@ jobs:
           file: docker/single/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
-          # Running version shown in the web UI footer (issue #37): the tag
-          # name for release builds, sha-<commit> otherwise.
+          # Running version shown in the web UI footer (issue #37): the
+          # release tag for pushed main builds, sha-<commit> on PRs.
           build-args: |
-            AGENTPERSONAHUB_VERSION=${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && github.ref_name || format('sha-{0}', github.sha) }}
+            AGENTPERSONAHUB_VERSION=${{ github.event_name == 'push' && steps.release_tag.outputs.tag || format('sha-{0}', github.sha) }}
           tags: ${{ steps.meta-single.outputs.tags }}
           labels: ${{ steps.meta-single.outputs.labels }}
           cache-from: type=gha
@@ -74,9 +88,9 @@ jobs:
 
   release:
     name: GitHub release
-    # Only on version-tag pushes, and only after the image is pushed
-    # (so the release always points at a published, tagged image).
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    # Run only when a new image was pushed from main, after the push succeeds
+    # so every GitHub release points at a published, tagged image.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build-and-push
     runs-on: ubuntu-latest
     permissions:
@@ -89,14 +103,17 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.build-and-push.outputs.release_tag }}
+          IMAGE_REPO: ghcr.io/${{ github.repository }}
         run: |
-          tag="${GITHUB_REF_NAME}"
+          tag="${RELEASE_TAG}"
+          image_repo="${IMAGE_REPO,,}"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag already exists — skipping."
             exit 0
           fi
-          args=(--title "Agent Persona Hub $tag" --generate-notes)
-          case "$tag" in
-            *-*) args+=(--prerelease) ;;
-          esac
-          gh release create "$tag" "${args[@]}"
+          gh release create "$tag" \
+            --target "${GITHUB_SHA}" \
+            --title "Agent Persona Hub $tag" \
+            --notes "Docker image: \`${image_repo}:${tag}\`" \
+            --generate-notes
