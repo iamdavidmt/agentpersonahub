@@ -7,6 +7,7 @@ import { fetchWorkspaces, scopeLabel, workspaceNameMap } from '@/lib/workspace.j
 import PersonaSections from '@/components/PersonaSections.vue'
 import {
   agentSkills,
+  extraAgentAttributes,
   presentPersonaSections,
   initials,
   COPY_INSTRUCTION_OPTIONS,
@@ -17,6 +18,7 @@ import {
 import {
   exportPersonaBundle,
   personaExportSourceFromAgent,
+  resolveAgentPersona,
   zipPersonaBundle,
   type Agent,
   type PersonaExportFormat,
@@ -108,12 +110,18 @@ async function cloneToWorkspace(): Promise<void> {
 
 const editPath = computed(() => `/${agent.value?.username}/${agent.value?.slug}/edit`)
 
-const presentSections = computed(() =>
-  agent.value?.persona ? presentPersonaSections(agent.value.persona) : [],
+const resolvedPersona = computed(() =>
+  agent.value ? resolveAgentPersona(agent.value) : undefined,
 )
-const hasExamples = computed(() => !!agent.value?.persona?.examples?.length)
+const extraAttributes = computed(() =>
+  agent.value ? extraAgentAttributes(agent.value) : [],
+)
+const presentSections = computed(() =>
+  resolvedPersona.value ? presentPersonaSections(resolvedPersona.value) : [],
+)
+const hasExamples = computed(() => !!resolvedPersona.value?.examples?.length)
 const hasOverview = computed(() => {
-  const p = agent.value?.persona
+  const p = resolvedPersona.value
   return !!p && !!(p.identity?.summary || p.bio || p.identity?.tagline || p.role?.title || p.audience?.primary)
 })
 
@@ -129,6 +137,7 @@ const navItems = computed<NavItem[]>(() => {
   if (agentSkillsList.value.length) items.push({ id: 'persona-skills', label: 'Skills' })
   if (agent.value.systemInstructions) items.push({ id: 'persona-runtime', label: 'Runtime' })
   if (agent.value.readme) items.push({ id: 'persona-readme', label: 'README' })
+  if (extraAttributes.value.length) items.push({ id: 'persona-details', label: 'Additional details' })
   return items
 })
 
@@ -352,7 +361,7 @@ function downloadZip(format: PersonaExportFormat): void {
       <header class="flex flex-wrap items-start gap-4">
         <div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xl font-semibold">
           <img v-if="agent.avatarUrl" :src="agent.avatarUrl" alt="" class="h-full w-full object-cover" />
-          <span v-else>{{ initials(agent.persona?.name ?? agent.name ?? '') }}</span>
+          <span v-else>{{ initials(resolvedPersona?.name ?? agent.name ?? '') }}</span>
         </div>
 
         <div class="min-w-0 flex-1">
@@ -371,7 +380,7 @@ function downloadZip(format: PersonaExportFormat): void {
             <span data-testid="scope-label" class="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-foreground">{{ scopeText }}</span>
             <span v-if="agent.licence" class="font-mono">{{ agent.licence }}</span>
             <span v-if="agent.category" class="capitalize">{{ agent.category }}</span>
-            <span v-if="agent.persona?.role?.title" class="rounded-lg bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{{ agent.persona.role.title }}</span>
+            <span v-if="resolvedPersona?.role?.title" class="rounded-lg bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{{ resolvedPersona.role.title }}</span>
           </div>
           <div v-if="latestRevision !== undefined" data-testid="persona-revisions" class="mt-3 flex flex-wrap items-center gap-1.5 text-sm">
             <span class="text-muted-foreground">Revisions:</span>
@@ -605,34 +614,34 @@ function downloadZip(format: PersonaExportFormat): void {
 
         <div class="min-w-0">
           <section
-            v-if="hasOverview && agent.persona"
+            v-if="hasOverview && resolvedPersona"
             id="persona-overview"
             class="mb-8 scroll-mt-24 border-t border-border pt-5"
           >
             <h2 class="text-sm font-semibold tracking-tight">Overview</h2>
-            <p v-if="agent.persona.identity?.summary || agent.persona.bio" class="mt-2 whitespace-pre-wrap text-sm">
-              {{ agent.persona.identity?.summary || agent.persona.bio }}
+            <p v-if="resolvedPersona.identity?.summary || resolvedPersona.bio" class="mt-2 whitespace-pre-wrap text-sm">
+              {{ resolvedPersona.identity?.summary || resolvedPersona.bio }}
             </p>
-            <p v-if="agent.persona.identity?.tagline" class="mt-1 text-sm italic text-muted-foreground">
-              “{{ agent.persona.identity.tagline }}”
+            <p v-if="resolvedPersona.identity?.tagline" class="mt-1 text-sm italic text-muted-foreground">
+              “{{ resolvedPersona.identity.tagline }}”
             </p>
             <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-3">
-              <div v-if="agent.persona.role?.title">
+              <div v-if="resolvedPersona.role?.title">
                 <dt class="text-xs font-medium text-muted-foreground">Role</dt>
-                <dd class="mt-0.5 font-medium">{{ agent.persona.role.title }}</dd>
+                <dd class="mt-0.5 font-medium">{{ resolvedPersona.role.title }}</dd>
               </div>
-              <div v-if="agent.persona.audience?.primary">
+              <div v-if="resolvedPersona.audience?.primary">
                 <dt class="text-xs font-medium text-muted-foreground">Serves</dt>
-                <dd class="mt-0.5 font-medium">{{ agent.persona.audience.primary }}</dd>
+                <dd class="mt-0.5 font-medium">{{ resolvedPersona.audience.primary }}</dd>
               </div>
-              <div v-if="agent.persona.purpose?.mission">
+              <div v-if="resolvedPersona.purpose?.mission">
                 <dt class="text-xs font-medium text-muted-foreground">Mission</dt>
-                <dd class="mt-0.5">{{ agent.persona.purpose.mission.split('\n')[0] }}</dd>
+                <dd class="mt-0.5">{{ resolvedPersona.purpose.mission.split('\n')[0] }}</dd>
               </div>
             </dl>
           </section>
 
-          <PersonaSections v-if="agent.persona" :persona="agent.persona" />
+          <PersonaSections v-if="resolvedPersona" :persona="resolvedPersona" />
 
           <section
             v-if="agentSkillsList.length"
@@ -691,6 +700,43 @@ function downloadZip(format: PersonaExportFormat): void {
             <h2 class="text-sm font-semibold tracking-tight">README</h2>
             <pre class="prose mt-3 whitespace-pre-wrap text-sm">{{ agent.readme }}</pre>
           </section>
+
+          <section
+            v-if="extraAttributes.length"
+            id="persona-details"
+            class="mb-8 scroll-mt-24 border-t border-border pt-5"
+          >
+            <h2 class="text-sm font-semibold tracking-tight">Additional details</h2>
+            <dl class="mt-3 space-y-4 text-sm">
+              <div v-for="attr in extraAttributes" :key="attr.key">
+                <dt class="text-xs font-medium text-muted-foreground">{{ attr.label }}</dt>
+                <dd v-if="attr.list" class="mt-1.5">
+                  <ul class="list-disc space-y-1 pl-5">
+                    <li v-for="item in attr.list" :key="item">{{ item }}</li>
+                  </ul>
+                </dd>
+                <dd v-else-if="attr.entries" class="mt-1.5">
+                  <dl class="space-y-2 border-l-2 border-border pl-3">
+                    <div v-for="sub in attr.entries" :key="sub.label">
+                      <dt class="text-xs font-medium text-muted-foreground">{{ sub.label }}</dt>
+                      <dd class="whitespace-pre-wrap">{{ sub.value }}</dd>
+                    </div>
+                  </dl>
+                </dd>
+                <dd v-else class="mt-0.5 whitespace-pre-wrap">{{ attr.scalar }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <div
+            v-if="navItems.length === 0"
+            data-testid="profile-empty"
+            class="rounded-md border border-border bg-muted/30 p-6 text-sm text-muted-foreground"
+          >
+            No profile sections have been added to this persona yet.
+            <RouterLink :to="editPath" class="font-medium text-primary hover:underline">Edit Persona</RouterLink>
+            to add identity, role, expertise, and guidelines.
+          </div>
 
         </div>
       </div>

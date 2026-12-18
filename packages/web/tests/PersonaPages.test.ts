@@ -333,3 +333,92 @@ describe('PersonaNewPage persona form', () => {
     expect(body.persona?.audience?.primary).toBe('Product managers')
   })
 })
+
+describe('PersonaDetailPage flat-field fallback and empty state', () => {
+  it('renders Profile sections and additional attributes when persona fields live at top level', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = String(url)
+      if (path.includes('/revisions')) return { ok: true, json: async () => [] }
+      if (path.includes('/workspaces')) return { ok: true, json: async () => [] }
+      return {
+        ok: true,
+        json: async () => ({
+          id: '00000000-0000-4000-8000-000000000001',
+          slug: 'alex-lead',
+          username: 'alex',
+          name: 'alex-lead',
+          description: 'Tech lead for an example project',
+          role: 'Tech Lead',
+          purpose: 'Empower developers and teams.',
+          identity: 'I am Alex, a tech lead.',
+          personality: 'Experienced, pragmatic, and approachable.',
+          audience: 'Developers and engineering teams.',
+          expertise: 'TypeScript 5.9, AWS SDK (DynamoDB, S3), Vue 3',
+          experience_years: 20,
+          technologies: ['TypeScript 5.9', 'Vue 3'],
+          focus_areas: ['Code quality and TypeScript strictness'],
+          workflow_guidelines: {
+            review_prs: 'Review diffs and run tests before merging',
+          },
+          tags: [],
+          revision: 1,
+          createdAt: '2026-12-17T13:18:35.755Z',
+          updatedAt: '2026-12-17T13:18:35.755Z',
+        }),
+      }
+    }))
+
+    await router.push('/alex/alex-lead')
+    await router.isReady()
+    const wrapper = mount(PersonaDetailPage, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const text = wrapper.text()
+    expect(text).toContain('Overview')
+    expect(text).toContain('Tech Lead')
+    expect(text).toContain('I am Alex, a tech lead.')
+    expect(text).toContain('Empower developers and teams.')
+    expect(text).toContain('Experienced, pragmatic, and approachable.')
+    expect(text).toContain('Developers and engineering teams.')
+    expect(text).toContain('AWS SDK (DynamoDB, S3)')
+    expect(text).toContain('Additional details')
+    expect(text).toContain('Experience years')
+    expect(text).toContain('20')
+    expect(text).toContain('Workflow guidelines')
+    expect(text).toContain('Review diffs and run tests before merging')
+    expect(text).toContain('Code quality and TypeScript strictness')
+
+    await wrapper.find('[data-view="source"]').trigger('click')
+    expect(wrapper.text()).toContain('## Role')
+    expect(wrapper.text()).toContain('Tech Lead')
+  })
+
+  it('shows a helpful empty state when an agent has no profile sections', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = String(url)
+      if (path.includes('/revisions')) return { ok: true, json: async () => [] }
+      if (path.includes('/workspaces')) return { ok: true, json: async () => [] }
+      return {
+        ok: true,
+        json: async () => ({
+          id: 'bare-1',
+          slug: 'bare-agent',
+          username: 'alice',
+          name: 'Bare Agent',
+          description: 'Just a description',
+          tags: [],
+          createdAt: '2026-12-17T00:00:00.000Z',
+          updatedAt: '2026-12-17T00:00:00.000Z',
+        }),
+      }
+    }))
+
+    await router.push('/alice/bare-agent')
+    await router.isReady()
+    const wrapper = mount(PersonaDetailPage, { global: { plugins: [router] } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="profile-empty"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('No profile sections')
+  })
+})

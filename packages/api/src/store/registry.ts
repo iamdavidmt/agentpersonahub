@@ -3,6 +3,7 @@ import {
   AGENTHUB_MCP_SKILL,
   mergeSkillRefs,
   normalizePersona,
+  resolveAgentPersona,
   validatePersona,
   type AuditAction,
   type AuditLogEntry,
@@ -525,6 +526,10 @@ export function withUnifiedSkills(agent: Agent): Agent {
   delete rest.recommendedSkills
   delete rest.optionalSkills
   const normalized = { ...rest, ...(skills.length ? { skills } : {}) } as Agent
+  if (!normalized.persona) {
+    const derivedPersona = resolveAgentPersona(normalized)
+    if (derivedPersona) normalized.persona = derivedPersona
+  }
   applyScopeFields(normalized, agent)
   return normalized
 }

@@ -422,6 +422,117 @@ export function normalizePersona(persona: Persona | undefined, fallbackName?: st
   return result
 }
 
+/** Keys that may carry persona content directly on a flat/legacy agent payload. */
+export const FLAT_AGENT_PERSONA_KEYS = [
+  'identity',
+  'role',
+  'purpose',
+  'personality',
+  'personalityProfile',
+  'audience',
+  'communication',
+  'communicationStyle',
+  'expertise',
+  'values',
+  'decisionMaking',
+  'behaviour',
+  'behaviouralGuidelines',
+  'boundaries',
+  'collaboration',
+  'examples',
+  'bio',
+  'interests',
+  'objectives',
+] as const
+
+function splitTopLevelCommaList(raw: string): string[] {
+  const items: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (ch === '(' || ch === '[') depth++
+    else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1)
+    else if (ch === ',' && depth === 0) {
+      const part = raw.slice(start, i).trim()
+      if (part) items.push(part)
+      start = i + 1
+    }
+  }
+  const tail = raw.slice(start).trim()
+  if (tail) items.push(tail)
+  return items
+}
+
+/**
+ * Resolves an agent's canonical Persona: returns normalized `agent.persona`
+ * when present, or promotes flat top-level persona fields (e.g. `role`,
+ * `purpose`, `identity`, `personality`, `audience`, `expertise`) stored on
+ * legacy/imported agent records. Returns `undefined` if no persona content
+ * exists on the agent.
+ */
+export function resolveAgentPersona(agent: Agent): Persona | undefined {
+  if (agent.persona && isRecord(agent.persona)) {
+    return normalizePersona(agent.persona, agent.name)
+  }
+
+  const raw = agent as unknown as Record<string, unknown>
+  const candidate: Record<string, unknown> = {}
+
+  const scalarToSection: Array<[string, string]> = [
+    ['identity', 'summary'],
+    ['role', 'title'],
+    ['purpose', 'mission'],
+    ['audience', 'primary'],
+    ['communication', 'summary'],
+  ]
+  for (const [key, field] of scalarToSection) {
+    const val = raw[key]
+    if (isRecord(val)) {
+      candidate[key] = val
+    } else {
+      const text = cleanString(val)
+      if (text) candidate[key] = { [field]: text }
+    }
+  }
+
+  if (isRecord(raw['personalityProfile'])) {
+    candidate['personalityProfile'] = raw['personalityProfile']
+  }
+
+  const rawExpertise = raw['expertise']
+  if (isRecord(rawExpertise)) {
+    candidate['expertise'] = rawExpertise
+  } else if (typeof rawExpertise === 'string') {
+    const text = cleanString(rawExpertise)
+    if (text) candidate['expertise'] = { primary: splitTopLevelCommaList(text) }
+  } else if (Array.isArray(rawExpertise)) {
+    const list = cleanList(rawExpertise)
+    if (list) candidate['expertise'] = { primary: list }
+  }
+
+  for (const key of ['values', 'decisionMaking', 'behaviour', 'boundaries', 'collaboration']) {
+    if (isRecord(raw[key])) candidate[key] = raw[key]
+  }
+  if (Array.isArray(raw['examples'])) candidate['examples'] = raw['examples']
+
+  for (const key of ['bio', 'personality', 'communicationStyle', 'behaviouralGuidelines']) {
+    const text = cleanString(raw[key])
+    if (text) candidate[key] = text
+  }
+  for (const key of ['interests', 'objectives']) {
+    const list = cleanList(raw[key])
+    if (list) candidate[key] = list
+  }
+
+  if (Object.keys(candidate).length === 0) return undefined
+  candidate['name'] = agent.name
+  const normalized = normalizePersona(candidate as unknown as Persona, agent.name)
+  if (!normalized) return undefined
+  const hasContent = Object.keys(normalized).some((k) => k !== 'name')
+  return hasContent ? normalized : undefined
+}
+
 // ─── Portable bundle: export ─────────────────────────────────────────────────
 
 export interface PersonaAuthor {
@@ -667,6 +778,7 @@ export function personaExportSourceFromAgent(
   username?: string,
 ): PersonaExportSource {
   const authorName = username ?? agent.username
+  const persona = resolveAgentPersona(agent)
   return {
     slug: agent.slug,
     name: agent.name,
@@ -679,7 +791,7 @@ export function personaExportSourceFromAgent(
     ...(authorName ? { author: { username: authorName } } : {}),
     createdAt: agent.createdAt,
     updatedAt: agent.updatedAt,
-    ...(agent.persona ? { persona: agent.persona } : {}),
+    ...(persona ? { persona } : {}),
     ...(() => {
       const legacy = agent as Agent & {
         requiredSkills?: RequiredSkillRef[]

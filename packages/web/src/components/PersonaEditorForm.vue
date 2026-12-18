@@ -4,6 +4,7 @@ import {
   PERSONA_SECTION_DEFS,
   normalizePersona,
   renderPersonaMarkdown,
+  resolveAgentPersona,
   type Agent,
   type Persona,
   type RequiredSkillRef,
@@ -37,17 +38,17 @@ function emptyPersonaForm(): Record<string, Record<string, string>> {
 }
 
 function initialState(agent: Agent | null | undefined) {
+  const p = agent ? resolveAgentPersona(agent) : undefined
   const form = {
     name: agent?.name ?? '',
     description: agent?.description ?? '',
-    personaName: agent?.persona?.name ?? '',
+    personaName: p?.name ?? '',
     systemInstructions: agent?.systemInstructions ?? '',
     tags: agent ? agent.tags.join(', ') : '',
     avatarUrl: agent?.avatarUrl ?? '',
   }
   const personaForm = emptyPersonaForm()
   let examples = ''
-  const p = agent?.persona
   if (p) {
     for (const def of PERSONA_SECTION_DEFS) {
       if (def.id === 'examples') continue
