@@ -1,5 +1,6 @@
 import {
   AGENTHUB_MCP_SKILL,
+  FLAT_AGENT_PERSONA_KEYS,
   mergeSkillRefs,
   PERSONA_SECTION_DEFS,
   type Agent,
@@ -116,6 +117,84 @@ export function sectionEntries(persona: Persona, def: PersonaSectionDef): Person
 
 export function entryByKey(entries: PersonaEntry[], key: string): PersonaEntry | undefined {
   return entries.find((e) => e.key === key)
+}
+
+export interface ExtraAttributeEntry {
+  key: string
+  label: string
+  scalar?: string
+  list?: string[]
+  entries?: Array<{ label: string; value: string }>
+}
+
+const STANDARD_AGENT_KEYS = new Set<string>([
+  'id',
+  'slug',
+  'username',
+  'name',
+  'description',
+  'persona',
+  'skills',
+  'requiredSkills',
+  'recommendedSkills',
+  'optionalSkills',
+  'readme',
+  'avatarUrl',
+  'systemInstructions',
+  'useCases',
+  'tags',
+  'category',
+  'supportedRuntimes',
+  'licence',
+  'scope',
+  'workspaceId',
+  'sourceAssetId',
+  'sourceVersion',
+  'clonedAt',
+  'revision',
+  'createdAt',
+  'updatedAt',
+  'ownerId',
+  'visibility',
+  'latestVersion',
+  'forkCount',
+  ...FLAT_AGENT_PERSONA_KEYS,
+])
+
+function formatAttributeLabel(key: string): string {
+  const spaced = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase() : key
+}
+
+/** Collects non-empty custom top-level attributes stored on an agent outside standard/persona keys. */
+export function extraAgentAttributes(agent: Agent): ExtraAttributeEntry[] {
+  const out: ExtraAttributeEntry[] = []
+  for (const [key, value] of Object.entries(agent as unknown as Record<string, unknown>)) {
+    if (STANDARD_AGENT_KEYS.has(key) || value === undefined || value === null) continue
+    const label = formatAttributeLabel(key)
+    if (typeof value === 'string') {
+      if (value.trim()) out.push({ key, label, scalar: value.trim() })
+    } else if (typeof value === 'number' || typeof value === 'boolean') {
+      out.push({ key, label, scalar: String(value) })
+    } else if (Array.isArray(value)) {
+      const list = value
+        .map((item) => (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean' ? String(item).trim() : JSON.stringify(item)))
+        .filter(Boolean)
+      if (list.length) out.push({ key, label, list })
+    } else if (typeof value === 'object') {
+      const entries = Object.entries(value as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '')
+        .map(([k, v]) => ({
+          label: formatAttributeLabel(k),
+          value: typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : JSON.stringify(v),
+        }))
+      if (entries.length) out.push({ key, label, entries })
+    }
+  }
+  return out
 }
 
 export function initials(name: string): string {

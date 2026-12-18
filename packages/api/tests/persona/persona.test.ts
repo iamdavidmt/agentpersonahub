@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createApp } from '../../src/app.js'
-import { createSeededRegistry, InMemoryRegistry } from '../../src/store/registry.js'
-import { renderPersonaMarkdown } from '@agenthub/shared'
+import { createSeededRegistry, InMemoryRegistry, withUnifiedSkills } from '../../src/store/registry.js'
+import { personaExportSourceFromAgent, renderPersonaMarkdown } from '@agenthub/shared'
 import type { Agent } from '@agenthub/shared'
 
 const json = (body: unknown): RequestInit => ({
@@ -104,5 +104,54 @@ describe('persona export/import REST', () => {
       name: 'Bad', description: 'x', persona: { name: 'Bad', skills: [] },
     }))
     expect(res.status).toBe(400)
+  })
+
+  it('derives structured persona from flat top-level persona fields on read and export', () => {
+    const flatAgent = {
+      id: 'alex-1',
+      slug: 'alex-lead',
+      username: 'alex',
+      name: 'alex-lead',
+      description: 'Tech lead for an example project',
+      role: 'Tech Lead',
+      purpose: 'Empower developers and teams.',
+      identity: 'I am Alex, a tech lead.',
+      personality: 'Experienced, pragmatic, and approachable.',
+      audience: 'Developers and engineering teams.',
+      expertise: 'TypeScript 5.9, AWS SDK (DynamoDB, S3), Vue 3',
+      tags: [],
+      createdAt: '2026-12-17T13:18:35.755Z',
+      updatedAt: '2026-12-17T13:18:35.755Z',
+    } as unknown as Agent
+
+    const normalized = withUnifiedSkills(flatAgent)
+    expect(normalized.persona?.role?.title).toBe('Tech Lead')
+    expect(normalized.persona?.purpose?.mission).toBe('Empower developers and teams.')
+    expect(normalized.persona?.identity?.summary).toBe('I am Alex, a tech lead.')
+    expect(normalized.persona?.personalityProfile?.summary).toBe('Experienced, pragmatic, and approachable.')
+    expect(normalized.persona?.audience?.primary).toBe('Developers and engineering teams.')
+    expect(normalized.persona?.expertise?.primary).toEqual([
+      'TypeScript 5.9',
+      'AWS SDK (DynamoDB, S3)',
+      'Vue 3',
+    ])
+
+    const md = renderPersonaMarkdown(personaExportSourceFromAgent(flatAgent))
+    expect(md).toContain('## Role')
+    expect(md).toContain('Tech Lead')
+    expect(md).toContain('## Audience')
+    expect(md).toContain('AWS SDK (DynamoDB, S3)')
+
+    const bare = withUnifiedSkills({
+      id: 'bare-1',
+      slug: 'bare',
+      username: 'alice',
+      name: 'Bare',
+      description: 'Minimal',
+      tags: [],
+      createdAt: '2026-12-17T00:00:00.000Z',
+      updatedAt: '2026-12-17T00:00:00.000Z',
+    })
+    expect(bare.persona).toBeUndefined()
   })
 })

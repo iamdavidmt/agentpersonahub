@@ -11,7 +11,7 @@ import {
 const props = defineProps<{ persona: Persona }>()
 
 const chipClass =
-  'inline-flex max-w-full items-center rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground'
+  'inline-flex max-w-full items-center rounded-2xl bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground break-words'
 
 const rendered = computed(() =>
   presentPersonaSections(props.persona).map((def) => ({
