@@ -128,8 +128,10 @@ to switch to a workspace:
    profile) before relying on it; other skills only as the task needs.
 3. Save: \`create_agent\` / \`create_skill\` for new items,
    \`update_agent\` / \`update_skill\` to change existing ones,
-   \`delete_agent\` / \`delete_skill\` to remove them, and
-   \`import_agent_persona\` to create a persona from a persona bundle. Every
+   \`delete_agent\` / \`delete_skill\` to remove them,
+   \`import_agent_persona\` to create a persona from a persona bundle, and
+   \`export_skill_bundle\` / \`import_skill_bundle\` to move a skill's
+   portable bundle (including supporting files) between instances. Every
    content-changing save increments the item's revision (see the
    \`revision\` field) and stores an immutable revision snapshot. Every
    mutation is audit-logged under your username (GET /audit).
@@ -180,6 +182,30 @@ get_persona_bundle (format: universal | opencode | openclaw | kilo).
 The load_persona prompt explains how to retrieve and safely apply a persona.
 Distribution is read-only.
 
+## Skills (portable definitions with supporting documents)
+
+A skill can bundle text files alongside \`instructions\` (exported as
+\`SKILL.md\`): \`references/*\` for guides/specs/examples and \`scripts/*\`
+for helper scripts. Pass \`files: [{ "path": "references/guide.md",
+"content": "…" }]\` to \`create_skill\`, or pass \`files\` to
+\`update_skill\` to replace the whole set. \`get_skill\` returns the files,
+so an agent following the skill can read them from the tool response.
+Write references to those files in \`instructions\` (e.g. "See
+\`references/guide.md\`") so readers know what to open.
+
+Paths must be relative under \`references/\` or \`scripts/\`, with no \`..\`,
+absolute paths or backslashes; limits are 32 files, 256 KB per file and
+1 MB total. Invalid paths return a validation error. Skills without files
+keep working as before.
+
+- \`export_skill_bundle\` returns a files map with \`SKILL.md\` (frontmatter
+  + body), \`manifest.json\` (with a bundle-format field) and every
+  supporting file; \`import_skill_bundle\` recreates a skill from that map.
+  REST equivalents: \`GET /skills/:id/export?format=json|zip|markdown\` and
+  \`POST /skills/import\`.
+- In the web UI, add supporting files on the New/Edit skill form and open
+  or download them from the skill detail page.
+
 ## Tools reference
 
 Personas: list_agents, get_agent, create_agent, update_agent, delete_agent,
@@ -187,7 +213,7 @@ get_agent_persona, import_agent_persona, clone_agent,
 list_personas, search_personas, get_persona, get_persona_file,
 get_persona_bundle.
 Skills: list_skills, get_skill, create_skill, update_skill, delete_skill,
-clone_skill.
+clone_skill, export_skill_bundle, import_skill_bundle.
 Workspaces: get_active_workspace, select_workspace, list_workspaces,
 get_workspace, create_workspace, update_workspace, delete_workspace,
 get_workspace_context.

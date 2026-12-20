@@ -5,6 +5,10 @@ export const MAX_SKILL_FILES = 32
 export const MAX_SKILL_FILE_BYTES = 256 * 1024
 export const MAX_SKILL_TOTAL_BYTES = 1024 * 1024
 
+/** Shared wording for MCP tool descriptions and the web editor help text. */
+export const SKILL_FILES_GUIDANCE =
+  `Supporting files are { path, content } objects with relative paths under references/ or scripts/ (no "..", absolute paths or backslashes). At most ${MAX_SKILL_FILES} files, ${MAX_SKILL_FILE_BYTES / 1024} KB each, ${MAX_SKILL_TOTAL_BYTES / 1024} KB total.`
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

@@ -241,13 +241,22 @@ Tools exposed:
 | `get_persona_bundle` | Export a persona bundle (`universal`, `opencode`, `openclaw` or `kilo`) |
 | `list_skills` | Skills (or `scope: "mine"`), with search/tag/category |
 | `get_skill` | Read one skill by `id`, or creator `username` + `slug` |
-| `create_skill` | Create a reusable skill stamped with the caller username as creator |
-| `update_skill` | Update a skill (versioned on save, like personas; audit-logged) |
+| `create_skill` | Create a reusable skill stamped with the caller username as creator (`files` adds supporting docs) |
+| `update_skill` | Update a skill (versioned on save, like personas; audit-logged; `files` replaces supporting docs) |
 | `delete_skill` | Delete a skill (audit-logged) |
+| `export_skill_bundle` | Export a skill as `SKILL.md` + `manifest.json` + supporting files |
+| `import_skill_bundle` | Create a skill from a portable bundle files map |
 | `clone_agent` / `clone_skill` | Clone a global asset into a workspace as an independent copy (with `sourceAssetId`/`sourceVersion`/`clonedAt` provenance) |
 | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace` | Manage workspaces (deletion needs `confirm`, plus `cascade` while non-empty) |
 | `get_active_workspace` / `select_workspace` | Discover the current workspace context, or validate and switch to another workspace (stdio session; HTTP selection applies to the current request — use `X-Workspace-Id` for persistence) |
 | `get_workspace_context` | The active workspace's instructions — only inside that workspace |
+
+Skills can include supporting documents under `references/*` and `scripts/*`
+via `files: [{path, content}]` on `create_skill`/`update_skill`; `get_skill`
+returns them. The New/Edit skill form in the web UI adds the same files, and
+the skill detail page opens or downloads them. See
+[docs/personas.md](docs/personas.md#skill-supporting-documents) for paths,
+limits and the portable bundle format.
 
 **Agent instructions:** `GET /llms.txt` on the API serves plain-text
 instructions an AI agent can follow to connect and use this MCP server.

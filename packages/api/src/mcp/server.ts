@@ -15,6 +15,7 @@ import {
   type Skill,
   exportSkillBundle,
   importSkillBundle,
+  SKILL_FILES_GUIDANCE,
 } from '@agenthub/shared'
 import { resolveAppVersion } from '../version.js'
 
@@ -715,7 +716,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'create_skill',
     {
       title: 'Create skill',
-      description: 'Create a new reusable skill stamped with the caller username as creator. Defaults to the connection\'s active workspace (global when there is none); pass scope/workspaceId to deliberately choose another valid destination. Supporting docs may be included as files under references/* or scripts/*.',
+      description: `Create a new reusable skill stamped with the caller username as creator. Defaults to the connection's active workspace (global when there is none); pass scope/workspaceId to deliberately choose another valid destination. ${SKILL_FILES_GUIDANCE}`,
       inputSchema: z.object({
         name: z.string().min(1),
         description: z.string().min(1),
@@ -725,7 +726,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         compatibilityNotes: z.string().optional(),
         scope: z.enum(['global', 'workspace']).optional(),
         workspaceId: z.string().optional(),
-        files: z.array(z.object({ path: z.string(), content: z.string() })).optional().describe('Supporting documents (references/*, scripts/*).'),
+        files: z.array(z.object({ path: z.string(), content: z.string() })).optional().describe(SKILL_FILES_GUIDANCE),
       }),
     },
     async (input) => {
@@ -753,7 +754,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     {
       title: 'Update skill',
       description:
-        'Update a skill. Content-changing saves bump the skill revision and store an immutable revision snapshot; the caller username is recorded in the audit log. Pass files to replace supporting documents (references/*, scripts/*).',
+        `Update a skill. Content-changing saves bump the skill revision and store an immutable revision snapshot; the caller username is recorded in the audit log. Passing files replaces the whole supporting-document set. ${SKILL_FILES_GUIDANCE}`,
       inputSchema: z.object({
         skillId: z.string(),
         name: z.string().optional(),
@@ -762,7 +763,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         tags: z.array(z.string()).optional(),
         category: z.string().optional(),
         compatibilityNotes: z.string().optional(),
-        files: z.array(z.object({ path: z.string(), content: z.string() })).optional().describe('Replace supporting documents (references/*, scripts/*).'),
+        files: z.array(z.object({ path: z.string(), content: z.string() })).optional().describe(`Replace all supporting documents. ${SKILL_FILES_GUIDANCE}`),
       }),
     },
     async (input) => {
@@ -801,9 +802,9 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'import_skill_bundle',
     {
       title: 'Import skill bundle',
-      description: 'Create a skill from a portable bundle files map (SKILL.md/manifest.json plus optional references/* and scripts/* files).',
+      description: `Create a skill from a portable bundle files map (SKILL.md/manifest.json plus optional references/* and scripts/* files). ${SKILL_FILES_GUIDANCE}`,
       inputSchema: z.object({
-        files: z.record(z.string(), z.string()),
+        files: z.record(z.string(), z.string()).describe('Map of bundle paths to text contents: SKILL.md, optional manifest.json, and supporting files.'),
         scope: z.enum(['global', 'workspace']).optional(),
         workspaceId: z.string().optional(),
       }),
