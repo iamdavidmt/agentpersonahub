@@ -150,6 +150,24 @@ skill-free. Profiles list each tier; read each referenced skill with
 before relying on the agent — required skills first, recommended and
 optional ones as the task needs them. Skills grant no permissions.
 
+## 3.1 Skill bundles (supporting documents)
+
+Skills are portable as a small bundle rooted at `SKILL.md`:
+
+```text
+<skill>/
+├── manifest.json          # format=agenthub-skill, metadata + file list
+├── SKILL.md               # frontmatter + instructions body
+├── references/...         # optional supporting docs
+└── scripts/...            # optional helper scripts
+```
+
+Rules:
+- only `references/*` and `scripts/*` supporting paths are allowed
+- paths are normalized, deduped, and must not traverse (`..`, absolute, backslash)
+- export/import round-trips supporting files without loss
+- JSON manifest and markdown frontmatter carry the same core metadata; `manifest.json` is the machine-readable source of truth
+
 ## 4. Versioning
 
 - Every content-changing save (UI, REST, MCP) bumps the item's

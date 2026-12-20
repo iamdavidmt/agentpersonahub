@@ -14,6 +14,7 @@ import {
   type CreateSkillInput,
   type SkillListFilter,
 } from './registry.js'
+import { canonicalSkillFiles } from '@agenthub/shared'
 
 /**
  * Shared agent/skill service layer.
@@ -72,6 +73,7 @@ export function buildCreatedSkill(
   ts: string,
   scopeFields: { scope?: 'global' | 'workspace'; workspaceId?: string } = { scope: 'global' },
 ): Skill {
+  const files = canonicalSkillFiles(input.files)
   return {
     id,
     slug,
@@ -83,6 +85,7 @@ export function buildCreatedSkill(
     ...(input.category !== undefined ? { category: input.category } : {}),
     ...(input.compatibilityNotes !== undefined ? { compatibilityNotes: input.compatibilityNotes } : {}),
     ...(input.licence !== undefined ? { licence: input.licence } : {}),
+    ...(files && files.length > 0 ? { files } : {}),
     scope: scopeFields.scope ?? 'global',
     ...(scopeFields.workspaceId ? { workspaceId: scopeFields.workspaceId } : {}),
     revision: 1,
@@ -168,6 +171,11 @@ export function applySkillPatch(
     updatedAt: ts,
   }
   applyScopeFields(updated, current)
+  if (patch.files !== undefined) {
+    const files = canonicalSkillFiles(patch.files)
+    if (files && files.length > 0) updated.files = files
+    else delete updated.files
+  }
   const changed = fieldsChanged(current, updated, SKILL_CONTENT_FIELDS)
   if (changed) {
     updated.revision = (current.revision ?? 0) + 1
