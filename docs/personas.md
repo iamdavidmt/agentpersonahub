@@ -186,3 +186,21 @@ Future seams kept separate: skills/capabilities (agent-level
 references), harness adapters (consume `persona.md`), MCP
 distribution (tools/resources above), composition/delegation (the
 `collaboration` section is descriptive only today).
+
+
+## Skill supporting documents
+
+Skills can include supporting text files alongside `instructions`/`SKILL.md` content:
+
+- `references/*` — reference material (specs, guides, examples)
+- `scripts/*` — helper scripts or executable notes
+
+Constraints:
+- paths must be relative and stay under `references/` or `scripts/`
+- `..`, absolute paths, backslashes, and duplicate paths are rejected
+- files are stored as UTF-8 text in the skill record and included in revision snapshots
+- export/import bundles include these files and round-trip them via `manifest.json` + `SKILL.md`
+
+API/MCP surfaces:
+- REST: `POST/PUT /skills` accept `files: [{path, content}]`; `GET /skills/:id/export?format=json|zip|markdown`; `POST /skills/import`
+- MCP: `create_skill`/`update_skill` accept `files`; `export_skill_bundle` and `import_skill_bundle` round-trip portable bundles

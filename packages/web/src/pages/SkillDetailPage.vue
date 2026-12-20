@@ -201,6 +201,17 @@ watch(
         <pre class="mt-3 whitespace-pre-wrap bg-muted/60 p-4 text-sm">{{ skill.instructions }}</pre>
       </section>
 
+      <section v-if="skill.files?.length" class="mt-10 border-t border-border pt-5" data-testid="skill-files">
+        <h2 class="text-lg font-semibold">Supporting documents</h2>
+        <p class="mt-2 text-sm text-muted-foreground">Bundled files available to agents using this skill.</p>
+        <div class="mt-4 space-y-4">
+          <details v-for="file in skill.files" :key="file.path" class="rounded-md border border-border bg-background">
+            <summary class="cursor-pointer px-4 py-3 text-sm font-mono">{{ file.path }}</summary>
+            <pre class="overflow-x-auto border-t border-border bg-muted/60 p-4 text-sm">{{ file.content }}</pre>
+          </details>
+        </div>
+      </section>
+
       <section v-if="skill.compatibilityNotes" class="mt-10 border-t border-border pt-5">
         <h2 class="text-lg font-semibold">Compatibility</h2>
         <p class="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{{ skill.compatibilityNotes }}</p>

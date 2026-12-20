@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { parseRevisionRef, RegistryError, type Registry } from '../store/registry.js'
 import { callerUsername, errorStatus, parseScopeKind, workspaceContext } from './scope.js'
-import type { LicenceId } from '@agenthub/shared'
+import { exportSkillBundle, importSkillBundle, zipStore, type LicenceId, type SkillFile } from '@agenthub/shared'
 
 export function createSkillRoutes(registry: Registry): Hono {
   const routes = new Hono()
@@ -39,6 +39,55 @@ export function createSkillRoutes(registry: Registry): Hono {
     return c.json(await registry.listSkillRevisions(id))
   })
 
+  // GET /skills/:id/export — portable skill bundle (JSON) or zip
+  routes.get('/:id/export', async (c) => {
+    const skill = await registry.getSkillById(c.req.param('id')!, await workspaceContext(registry, c))
+    if (!skill) return c.json({ code: 'NOT_FOUND', message: 'Skill not found.' }, 404)
+    const bundle = exportSkillBundle(skill)
+    const format = c.req.query('format') ?? 'json'
+    if (format === 'zip') {
+      return new Response(zipStore(bundle.files), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': `attachment; filename="${skill.slug}-skill.zip"`,
+        },
+      })
+    }
+    if (format === 'markdown') {
+      return c.text(bundle.files['SKILL.md'] ?? '', 200, { 'Content-Type': 'text/markdown; charset=utf-8' })
+    }
+    return c.json(bundle)
+  })
+
+  // POST /skills/import — create a skill from a portable skill bundle
+  routes.post('/import', async (c) => {
+    const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
+    const files = body['files']
+    if (!files || typeof files !== 'object' || Array.isArray(files)) {
+      return c.json({ code: 'VALIDATION_ERROR', message: 'files is required and must be an object mapping paths to contents.' }, 400)
+    }
+    try {
+      const imported = importSkillBundle(files as Record<string, string>)
+      const skill = await registry.createSkill(callerUsername(c), {
+        name: imported.name,
+        description: imported.description,
+        instructions: imported.instructions,
+        tags: imported.tags,
+        category: imported.category as never,
+        compatibilityNotes: imported.compatibilityNotes,
+        licence: imported.licence as never,
+        files: imported.files,
+        scope: body['scope'] as never,
+        workspaceId: typeof body['workspaceId'] === 'string' ? body['workspaceId'] : undefined,
+      }, await workspaceContext(registry, c))
+      return c.json(skill, 201)
+    } catch (err) {
+      if (err instanceof RegistryError) return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
+      if (err instanceof Error) return c.json({ code: 'VALIDATION_ERROR', message: err.message }, 400)
+      throw err
+    }
+  })
   // GET /skills/:username/:slug
   routes.get('/:username/:slug', async (c) => {
     const { username, slug } = c.req.param()
@@ -83,12 +132,16 @@ export function createSkillRoutes(registry: Registry): Hono {
         category: body['category'] as never,
         compatibilityNotes:
           typeof body['compatibilityNotes'] === 'string' ? body['compatibilityNotes'] : undefined,
-          licence: body['licence'] as LicenceId | undefined,
+        licence: body['licence'] as LicenceId | undefined,
+        files: Array.isArray(body['files']) ? (body['files'] as SkillFile[]) : undefined,
       }, await workspaceContext(registry, c))
       return c.json(skill, 201)
     } catch (err) {
       if (err instanceof RegistryError) {
         return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
+      }
+      if (err instanceof Error) {
+        return c.json({ code: 'VALIDATION_ERROR', message: err.message }, 400)
       }
       throw err
     }
@@ -123,9 +176,13 @@ export function createSkillRoutes(registry: Registry): Hono {
       if (err instanceof RegistryError) {
         return c.json({ code: err.code, message: err.message }, errorStatus(err.code) as never)
       }
+      if (err instanceof Error && err.message.includes('file')) {
+        return c.json({ code: 'VALIDATION_ERROR', message: err.message }, 400)
+      }
       throw err
     }
   })
+
 
   // DELETE /skills/:id — any caller may delete; the caller username is audit-logged
   routes.delete('/:id', async (c) => {

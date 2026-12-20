@@ -18,6 +18,7 @@ import {
   type Skill,
   type SkillRevision,
   type Workspace,
+  type SkillFile,
 } from '@agenthub/shared'
 import {
   applyAgentPatch,
@@ -175,7 +176,7 @@ export const AGENT_CONTENT_FIELDS = [
 
 export const SKILL_CONTENT_FIELDS = [
   'name', 'description', 'instructions', 'tags', 'category',
-  'compatibilityNotes', 'licence',
+  'compatibilityNotes', 'licence', 'files',
 ] as const
 
 /** Deep-compares the listed fields of two records (JSON equality). */
@@ -235,6 +236,7 @@ export function skillSnapshot(skill: Skill, username: string, ts: string): Skill
     ...(skill.category !== undefined ? { category: skill.category } : {}),
     ...(skill.compatibilityNotes !== undefined ? { compatibilityNotes: skill.compatibilityNotes } : {}),
     ...(skill.licence !== undefined ? { licence: skill.licence } : {}),
+    ...(skill.files !== undefined ? { files: clone(skill.files) } : {}),
     createdAt: ts,
     username,
   }
@@ -279,22 +281,29 @@ function agentFromRevision(current: Agent, snap: AgentRevision): Agent {
 
 /** Rebuilds the Skill as it looked at one revision — see agentFromRevision. */
 function skillFromRevision(current: Skill, snap: SkillRevision): Skill {
-  return {
+  const next: Skill = {
     ...scopeSnapshotFields(current),
     id: current.id,
     slug: snap.slug ?? current.slug,
     username: current.username,
     name: snap.name,
     description: snap.description,
-    ...(snap.instructions !== undefined ? { instructions: snap.instructions } : {}),
     tags: [...snap.tags],
-    ...(snap.category !== undefined ? { category: snap.category } : {}),
-    ...(snap.compatibilityNotes !== undefined ? { compatibilityNotes: snap.compatibilityNotes } : {}),
-    ...(snap.licence !== undefined ? { licence: snap.licence } : {}),
     revision: snap.revision,
     createdAt: current.createdAt,
     updatedAt: snap.createdAt,
   }
+  if (snap.instructions !== undefined) next.instructions = snap.instructions
+  else delete next.instructions
+  if (snap.category !== undefined) next.category = snap.category
+  else delete next.category
+  if (snap.compatibilityNotes !== undefined) next.compatibilityNotes = snap.compatibilityNotes
+  else delete next.compatibilityNotes
+  if (snap.licence !== undefined) next.licence = snap.licence
+  else delete next.licence
+  if (snap.files !== undefined) next.files = clone(snap.files)
+  else delete next.files
+  return next
 }
 
 // ─── Inputs ──────────────────────────────────────────────────────────────────
@@ -406,6 +415,7 @@ export interface CreateSkillInput {
   category?: Skill['category'] | undefined
   compatibilityNotes?: string | undefined
   licence?: LicenceId | undefined
+  files?: SkillFile[] | undefined
 }
 
 // ─── Registry interface ──────────────────────────────────────────────────────

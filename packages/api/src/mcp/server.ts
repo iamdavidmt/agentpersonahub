@@ -13,6 +13,8 @@ import {
   type PersonaExportFormat,
   type PersonaExportSource,
   type Skill,
+  exportSkillBundle,
+  importSkillBundle,
 } from '@agenthub/shared'
 import { resolveAppVersion } from '../version.js'
 
@@ -713,7 +715,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'create_skill',
     {
       title: 'Create skill',
-      description: 'Create a new reusable skill stamped with the caller username as creator. Defaults to the connection\'s active workspace (global when there is none); pass scope/workspaceId to deliberately choose another valid destination.',
+      description: 'Create a new reusable skill stamped with the caller username as creator. Defaults to the connection\'s active workspace (global when there is none); pass scope/workspaceId to deliberately choose another valid destination. Supporting docs may be included as files under references/* or scripts/*.',
       inputSchema: z.object({
         name: z.string().min(1),
         description: z.string().min(1),
@@ -723,6 +725,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         compatibilityNotes: z.string().optional(),
         scope: z.enum(['global', 'workspace']).optional(),
         workspaceId: z.string().optional(),
+        files: z.array(z.object({ path: z.string(), content: z.string() })).optional().describe('Supporting documents (references/*, scripts/*).'),
       }),
     },
     async (input) => {
@@ -736,6 +739,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
           compatibilityNotes: input.compatibilityNotes,
           scope: input.scope,
           workspaceId: input.workspaceId,
+          files: input.files as never,
         }, ctx)
         return ok(skill)
       } catch (err) {
@@ -749,7 +753,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     {
       title: 'Update skill',
       description:
-        'Update a skill. Content-changing saves bump the skill revision and store an immutable revision snapshot; the caller username is recorded in the audit log.',
+        'Update a skill. Content-changing saves bump the skill revision and store an immutable revision snapshot; the caller username is recorded in the audit log. Pass files to replace supporting documents (references/*, scripts/*).',
       inputSchema: z.object({
         skillId: z.string(),
         name: z.string().optional(),
@@ -758,6 +762,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         tags: z.array(z.string()).optional(),
         category: z.string().optional(),
         compatibilityNotes: z.string().optional(),
+        files: z.array(z.object({ path: z.string(), content: z.string() })).optional().describe('Replace supporting documents (references/*, scripts/*).'),
       }),
     },
     async (input) => {
@@ -766,6 +771,59 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         const updated = await registry.updateSkill(skillId, username, definedPatch(patch) as never, ctx)
         if (!updated) return fail('Skill not found.')
         return ok(updated)
+      } catch (err) {
+        return caught(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'export_skill_bundle',
+    {
+      title: 'Export skill bundle',
+      description: 'Export a skill as a portable bundle (SKILL.md, manifest.json, and supporting files like references/* and scripts/*).',
+      inputSchema: z.object({
+        id: z.string().optional(),
+        username: z.string().optional(),
+        slug: z.string().optional(),
+        revision: revisionSchema,
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id, username: owner, slug, revision }) => {
+      const resolved = await resolveSkillRef({ id, username: owner, slug, revision })
+      if ('error' in resolved) return fail(resolved.error)
+      return ok(exportSkillBundle(resolved.skill))
+    },
+  )
+
+  server.registerTool(
+    'import_skill_bundle',
+    {
+      title: 'Import skill bundle',
+      description: 'Create a skill from a portable bundle files map (SKILL.md/manifest.json plus optional references/* and scripts/* files).',
+      inputSchema: z.object({
+        files: z.record(z.string(), z.string()),
+        scope: z.enum(['global', 'workspace']).optional(),
+        workspaceId: z.string().optional(),
+      }),
+    },
+    async ({ files, scope, workspaceId }) => {
+      try {
+        const imported = importSkillBundle(files)
+        const skill = await registry.createSkill(username, {
+          name: imported.name,
+          description: imported.description,
+          instructions: imported.instructions,
+          tags: imported.tags,
+          category: imported.category as never,
+          compatibilityNotes: imported.compatibilityNotes,
+          licence: imported.licence as never,
+          files: imported.files,
+          scope,
+          workspaceId,
+        }, ctx)
+        return ok(skill)
       } catch (err) {
         return caught(err)
       }

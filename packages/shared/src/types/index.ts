@@ -269,6 +269,17 @@ export interface AgentRevision extends AssetScopeFields {
 
 // ─── Skill ───────────────────────────────────────────────────────────────────
 
+/**
+ * A supporting document bundled with a skill (e.g. references/spec.md or scripts/setup.sh).
+ * Paths are relative to the skill root and constrained by validation.
+ */
+export interface SkillFile {
+  /** Relative path such as "references/guide.md" or "scripts/check.sh". */
+  path: string
+  /** UTF-8 text content. */
+  content: string
+}
+
 export interface Skill extends AssetScopeFields {
   id: string
   slug: string
@@ -281,6 +292,8 @@ export interface Skill extends AssetScopeFields {
   category?: SkillCategory
   compatibilityNotes?: string
   licence?: LicenceId
+  /** Supporting documents (references/*, scripts/*). */
+  files?: SkillFile[]
   /** Draft revision number — see Agent.revision. */
   revision?: number
   createdAt: string
@@ -300,6 +313,8 @@ export interface SkillRevision extends AssetScopeFields {
   category?: SkillCategory
   compatibilityNotes?: string
   licence?: LicenceId
+  /** Supporting documents (references/*, scripts/*). */
+  files?: SkillFile[]
   createdAt: string
   /** Username that saved this revision. */
   username: string
