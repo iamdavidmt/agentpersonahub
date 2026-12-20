@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { Skill, SkillFile } from '@agenthub/shared'
+import { SKILL_FILES_GUIDANCE, validateSkillFiles, type Skill, type SkillFile } from '@agenthub/shared'
 
 export interface SkillEditorPayload {
   name: string
@@ -34,7 +34,8 @@ const form = ref({
 const files = ref<SkillFile[]>((props.initialSkill?.files ?? []).map((f) => ({ path: f.path, content: f.content })))
 
 function addFile(prefix: 'references/' | 'scripts/'): void {
-  files.value.push({ path: `${prefix}new-file.md`, content: '' })
+  const defaultName = prefix === 'scripts/' ? 'new-script.sh' : 'new-file.md'
+  files.value.push({ path: `${prefix}${defaultName}`, content: '' })
 }
 
 function removeFile(index: number): void {
@@ -50,6 +51,11 @@ async function submit(): Promise<void> {
     const cleanedFiles = files.value
       .map((f) => ({ path: f.path.trim(), content: f.content }))
       .filter((f) => f.path !== '')
+    const errors = validateSkillFiles(cleanedFiles)
+    if (errors.length) {
+      localError.value = errors.map((e) => e.message).join(' ')
+      return
+    }
     await props.onSubmit({
       name: form.value.name,
       description: form.value.description,
@@ -57,8 +63,11 @@ async function submit(): Promise<void> {
       tags: form.value.tags.split(',').map((t) => t.trim()).filter(Boolean),
       files: cleanedFiles,
     })
-  } catch {
-    localError.value = props.initialSkill ? 'Could not save this skill.' : 'Could not create the skill.'
+  } catch (err) {
+    // The API returns a specific validation message for bad file paths;
+    // show it instead of replacing it with a generic failure.
+    const detail = err instanceof Error && err.message ? `: ${err.message}` : ''
+    localError.value = `${props.initialSkill ? 'Could not save this skill' : 'Could not create the skill'}${detail}`
   } finally {
     saving.value = false
   }
@@ -78,7 +87,7 @@ async function submit(): Promise<void> {
         Cancel
       </button>
     </div>
-    <p v-if="localError" class="text-sm text-destructive">{{ localError }}</p>
+    <p v-if="localError" data-testid="skill-form-error" class="text-sm text-destructive">{{ localError }}</p>
     <label class="block">
       <span class="text-xs font-medium text-muted-foreground">Name</span>
       <input v-model="form.name" required placeholder="Name" aria-label="Skill name" class="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
@@ -101,6 +110,7 @@ async function submit(): Promise<void> {
         <div>
           <p class="text-sm font-medium">Supporting documents</p>
           <p class="text-xs text-muted-foreground">Optional files under <code>references/</code> or <code>scripts/</code>.</p>
+          <p data-testid="skill-files-help" class="text-xs text-muted-foreground">{{ SKILL_FILES_GUIDANCE }}</p>
         </div>
         <div class="flex gap-2">
           <button type="button" data-action="add-reference" class="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted" @click="addFile('references/')">+ Reference</button>
@@ -110,10 +120,10 @@ async function submit(): Promise<void> {
       <div v-if="files.length === 0" class="text-xs text-muted-foreground">No supporting documents.</div>
       <div v-for="(file, index) in files" :key="index" class="space-y-2 rounded-md border border-border p-3">
         <div class="flex items-center gap-2">
-          <input v-model="file.path" :aria-label="`File path ${index + 1}`" placeholder="references/notes.md" class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono" />
+          <input v-model="file.path" data-skill-file-path :aria-label="`File path ${index + 1}`" placeholder="references/notes.md" class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono" />
           <button type="button" :data-action="`remove-file-${index}`" class="rounded-md border border-border px-2 py-2 text-xs text-muted-foreground hover:bg-muted" @click="removeFile(index)">Remove</button>
         </div>
-        <textarea v-model="file.content" :aria-label="`File content ${index + 1}`" rows="5" placeholder="File content" class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono" />
+        <textarea v-model="file.content" data-skill-file-content :aria-label="`File content ${index + 1}`" rows="5" placeholder="File content" class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono" />
       </div>
     </div>
     <div class="flex gap-2 pt-1">

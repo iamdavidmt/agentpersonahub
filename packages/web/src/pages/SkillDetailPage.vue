@@ -3,7 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { api, currentWorkspaceId, setWorkspaceId } from '@/api/client.js'
 import { fetchWorkspaces, scopeLabel, workspaceNameMap } from '@/lib/workspace.js'
-import type { Skill, Workspace } from '@agenthub/shared'
+import type { Skill, SkillFile, Workspace } from '@agenthub/shared'
 
 const route = useRoute()
 const router = useRouter()
@@ -92,6 +92,15 @@ async function loadSkill(): Promise<void> {
     skill.value = null
     error.value = 'Skill not found.'
   }
+}
+
+function downloadName(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1) || 'file.txt'
+}
+
+function downloadHref(file: SkillFile): string {
+  // Inline data URL: no extra API round-trip, and the stored content is text.
+  return `data:text/plain;charset=utf-8,${encodeURIComponent(file.content)}`
 }
 
 onMounted(() => {
@@ -206,7 +215,16 @@ watch(
         <p class="mt-2 text-sm text-muted-foreground">Bundled files available to agents using this skill.</p>
         <div class="mt-4 space-y-4">
           <details v-for="file in skill.files" :key="file.path" class="rounded-md border border-border bg-background">
-            <summary class="cursor-pointer px-4 py-3 text-sm font-mono">{{ file.path }}</summary>
+            <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-mono">
+              <span>{{ file.path }}</span>
+              <a
+                :href="downloadHref(file)"
+                :download="downloadName(file.path)"
+                data-action="download-file"
+                class="shrink-0 text-xs font-medium text-primary hover:underline"
+                @click.stop
+              >Download</a>
+            </summary>
             <pre class="overflow-x-auto border-t border-border bg-muted/60 p-4 text-sm">{{ file.content }}</pre>
           </details>
         </div>

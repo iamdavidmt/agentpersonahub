@@ -165,6 +165,8 @@ Skills are portable as a small bundle rooted at `SKILL.md`:
 Rules:
 - only `references/*` and `scripts/*` supporting paths are allowed
 - paths are normalized, deduped, and must not traverse (`..`, absolute, backslash)
+- at most 32 files, 256 KB per file and 1 MB total (UTF-8 bytes)
+- authoring sends `files: [{path, content}]` on create/update; an update with `files` replaces the whole set, and `get_skill` returns the stored array
 - export/import round-trips supporting files without loss
 - JSON manifest and markdown frontmatter carry the same core metadata; `manifest.json` is the machine-readable source of truth
 

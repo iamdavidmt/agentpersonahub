@@ -196,11 +196,15 @@ Skills can include supporting text files alongside `instructions`/`SKILL.md` con
 - `scripts/*` — helper scripts or executable notes
 
 Constraints:
-- paths must be relative and stay under `references/` or `scripts/`
+- paths must be relative and stay under `references/` or `scripts/` (`references/guides/setup.md` is fine; `README.md`, `/etc/passwd` and `../secret` are not)
 - `..`, absolute paths, backslashes, and duplicate paths are rejected
+- at most 32 files, 256 KB per file and 1 MB total (UTF-8 bytes)
 - files are stored as UTF-8 text in the skill record and included in revision snapshots
 - export/import bundles include these files and round-trip them via `manifest.json` + `SKILL.md`
 
+Authoring: pass `files: [{path, content}]` on create/update (MCP `create_skill`/`update_skill` or REST `POST`/`PUT /skills`). Passing `files` on update **replaces the whole set** — resend files you want to keep. `get_skill` returns the array, so agents can read bundled material directly from the tool response; mention paths in `instructions` (e.g. "See `references/checklist.md`") so readers know what to open. The web UI's New/Edit skill form has `+ Reference` and `+ Script` buttons, inline path/content editing and validation feedback; the skill detail page lists each file with a Download link. Skills without supporting files are unaffected.
+
 API/MCP surfaces:
-- REST: `POST/PUT /skills` accept `files: [{path, content}]`; `GET /skills/:id/export?format=json|zip|markdown`; `POST /skills/import`
-- MCP: `create_skill`/`update_skill` accept `files`; `export_skill_bundle` and `import_skill_bundle` round-trip portable bundles
+- REST: `POST/PUT /skills` accept `files: [{path, content}]`; `GET /skills/:id/export?format=json|zip|markdown`; `POST /skills/import` with a `files` map
+- MCP: `create_skill`/`update_skill` accept `files`; `get_skill` returns them; `export_skill_bundle` and `import_skill_bundle` round-trip portable bundles
+- Agent-facing help: `GET /llms.txt` and the installed `agentpersonahub/using-agent-persona-hub` bootstrap skill document the same rules and tool names.

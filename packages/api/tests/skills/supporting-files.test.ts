@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { InMemoryRegistry } from '../../src/store/registry.js'
 import { createApp } from '../../src/app.js'
-import { exportSkillBundle, importSkillBundle } from '@agenthub/shared'
+import { AGENTHUB_MCP_SKILL, exportSkillBundle, importSkillBundle } from '@agenthub/shared'
+import { llmsText } from '../../src/handlers/llms.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMcpServer } from '../../src/mcp/server.js'
@@ -14,6 +15,20 @@ function resultJson<T>(result: ToolResult): T {
 }
 
 describe('skill supporting files', () => {
+  it('documents the authoring flow for agents in llms.txt and the bootstrap skill', () => {
+    const instructions = llmsText('http://localhost')
+    for (const needle of [
+      'export_skill_bundle',
+      'import_skill_bundle',
+      '`files: [{ "path": "references/guide.md"',
+      '32 files, 256 KB per file',
+    ]) {
+      expect(instructions).toContain(needle)
+    }
+    expect(AGENTHUB_MCP_SKILL.instructions).toContain('## Skills with supporting documents')
+    expect(AGENTHUB_MCP_SKILL.instructions).toContain('export_skill_bundle, import_skill_bundle')
+  })
+
   it('validates paths and round-trips through store', async () => {
     const registry = new InMemoryRegistry()
     const created = await registry.createSkill('localdev', {
