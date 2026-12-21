@@ -9,6 +9,7 @@ import {
   type AuditLogEntry,
   type LicenceId,
   type Persona,
+  type PersonaRecord,
   type RequiredSkillRef,
   type RevisionRef,
   type PersonaRevision,
@@ -1044,7 +1045,7 @@ export class RegistryService implements Registry {
 // ─── In-memory persistence (local dev / tests) ───────────────────────────────
 
 class MemoryPersistence implements RegistryPersistence {
-  private agents = new Map<string, Persona>()
+  private agents = new Map<string, PersonaRecord>()
   private skills = new Map<string, Skill>()
   private agentRevisions = new Map<string, PersonaRevision[]>()
   private skillRevisions = new Map<string, SkillRevision[]>()

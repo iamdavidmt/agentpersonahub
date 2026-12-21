@@ -11,6 +11,7 @@ import {
   renderPersonaBody,
   type PersonaExportFormat,
   type PersonaExportSource,
+  type PersonaRecord,
   type Skill,
   exportSkillBundle,
   importSkillBundle,
@@ -954,7 +955,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         const overview = await registry.getWorkspaceOverview(ws.id)
         return {
           ...visibleWorkspace(ws),
-          personaCount: overview?.counts.personas ?? 0,
+          personaCount: overview?.counts.agents ?? 0,
           skillCount: overview?.counts.skills ?? 0,
         }
       }))
