@@ -12,10 +12,10 @@
     "start": "sh scripts/start.sh"
   },
   "devDependencies": {
-    "turbo": "^2.3.3",
+    "turbo": "^2.11.17",
     "typescript": "^6.0.3",
-    "@typescript-eslint/eslint-plugin": "^8.18.0",
-    "@typescript-eslint/parser": "^8.18.0",
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/parser": "^8.76.0",
     "eslint": "^10.17.0"
   },
   "engines": {
