@@ -302,7 +302,7 @@ sync back. See [`docs/workspaces.md`](docs/workspaces.md).
 ### Example MCP client configuration
 
 For OpenCode v2, add a **remote** server to `opencode.jsonc` (or run
-`opencode mcp add agent-persona-hub --url http://localhost:8080/mcp`):
+`opencode mcp add agent-persona-hub --url http://localhost:8080/mcp --header 'X-Username=your-username'`):
 
 ```jsonc
 {
@@ -377,26 +377,33 @@ dev use `http://localhost:3001/<path>`.
 
 | Endpoint | Description |
 |---|---|
-| `GET /` | Service info (including MCP path and username header) |
+| `GET /` | Service info (including MCP path and username/workspace headers) |
 | `GET /health` | `{ "status": "ok", "version": "…" }` |
 | `GET /version` | Running version + deployment mode (`single`/`compose`/`host`) — shown in the web UI footer |
-| `GET /agents?search=&tag=&category=&scopeKind=global\|workspace\|available` | Personas available in the active workspace (`X-Workspace-Id`): global plus that workspace's by default |
-| `GET /agents?scope=mine` | Items created with the caller's `X-Username` |
-| `POST /agents/:id/clone` / `POST /skills/:id/clone` | Clone a global asset into a workspace (`{workspaceId, name?}`) as an independent copy with provenance |
+| `GET /llms.txt` | Agent-readable MCP setup instructions with full URLs derived from the request host |
+| `GET /agents?search=&tag=&category=&scopeKind=global\|workspace\|available&username=&workspaceId=` | Global personas by default, plus the active workspace's when `X-Workspace-Id` is set; `username=` filters by creator |
+| `GET /agents?scope=mine` | Personas created by the caller's `X-Username` |
+| `GET /agents/:username/:slug` | Persona detail (latest revision) |
+| `GET /agents/:username/:slug/:revisionRef` | Persona at a referenced revision: `latest` or a revision number (e.g. `/2`, `/v2`) |
+| `GET /agents/:id/revisions` | Persona revision history — one snapshot per content-changing save (any caller) |
+| `GET /agents/:id/persona/export?format=bundle\|markdown\|manifest\|manifest-yaml\|zip\|opencode\|openclaw\|kilo&revision=latest\|<n>` | Export the portable persona bundle at a referenced revision |
+| `POST /agents` | Create persona (creator = `X-Username`) |
+| `POST /agents/import` | Create a persona from a persona bundle (`{files}`, `{markdown}` or `{manifest}`) |
+| `PUT /agents/:id` / `DELETE /agents/:id` | Update/delete a persona (any caller; audit-logged) |
+| `GET /skills?search=&tag=&category=&scopeKind=global\|workspace\|available&username=&workspaceId=` | Global skills by default, plus the active workspace's when `X-Workspace-Id` is set; `username=` filters by creator |
+| `GET /skills?scope=mine` | Skills created by the caller's `X-Username` |
+| `GET /skills/:username/:slug` | Skill detail (latest revision) |
+| `GET /skills/:username/:slug/:revisionRef` | Skill at a referenced revision (`latest`, `/2`, `/v2`) |
+| `GET /skills/:id/revisions` | Skill revision history (any caller) |
+| `GET /skills/:id/export?format=json\|zip\|markdown` | Export the portable skill bundle (`SKILL.md`, manifest and supporting files) |
+| `POST /skills` | Create skill (creator = `X-Username`; `files` adds supporting docs) |
+| `POST /skills/import` | Create a skill from a portable bundle (`{files}`) |
+| `PUT /skills/:id` / `DELETE /skills/:id` | Update/delete a skill (any caller; audit-logged) |
+| `POST /agents/:id/clone` / `POST /skills/:id/clone` | Clone a persona/skill into a workspace (`{workspaceId, name?}`) as an independent copy with provenance; workspace assets stay in their own workspace |
 | `GET/POST /workspaces`, `GET/PUT/DELETE /workspaces/:id` | Workspace CRUD (delete needs `?confirm=true`, plus `&cascade=true` while non-empty) |
 | `GET /workspaces/:id/overview` | A workspace's own personas and skills with counts |
 | `GET /workspaces/:id/context` | Instructions — only with `X-Workspace-Id: :id` |
-| `GET /agents/:username/:slug` | Persona detail (latest revision) |
-| `GET /agents/:username/:slug/:revisionRef` | Persona at a referenced revision: `latest` or a revision number (e.g. `/2`, `/v2`) |
-| `GET /skills/:username/:slug/:revisionRef` | Skill at a referenced revision (same) |
-| `POST /agents` | Create persona (creator = `X-Username`) |
-| `PUT /agents/:id` / `DELETE /agents/:id` | Update/delete a persona (any caller; audit-logged) |
-| `GET /agents/:id/revisions` | Revision history — one snapshot per content-changing save (any caller) |
-| `GET /skills/:id/revisions` | Same for skills |
-| `GET /agents/:id/persona/export?format=bundle\|markdown\|manifest\|manifest-yaml\|zip\|opencode\|openclaw\|kilo&revision=latest\|<n>` | Export the portable persona bundle (at a referenced revision) |
-| `POST /agents/import` | Create a persona from a persona bundle (`{files}`, `{markdown}` or `{manifest}`) |
-| `GET /skills…` | Same shape for skills under `/skills` |
-| `GET /audit?username=&entityType=&limit=` | Audit log: who (username) created/updated/deleted what, newest first |
+| `GET /audit?username=&entityType=agent\|skill\|workspace&limit=` | Audit log: who (username) created/updated/deleted what, newest first |
 | `POST /mcp` | MCP Streamable HTTP endpoint |
 
 An item may carry an optional `licence` (`MIT`, `Apache-2.0`, `GPL-3.0`,
