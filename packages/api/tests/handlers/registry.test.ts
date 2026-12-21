@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createApp, type AppDeps } from '../../src/app.js'
 import { createSeededRegistry } from '../../src/store/registry.js'
-import type { Agent, Skill } from '@agenthub/shared'
+import type { PersonaRecord, Skill } from '@agenthub/shared'
 
 async function makeApp() {
   const registry = await createSeededRegistry()
@@ -35,50 +35,50 @@ describe('GET / (service info)', () => {
   })
 })
 
-describe('Agents REST', () => {
+describe('Personas REST', () => {
   it('lists only public agents by default', async () => {
     const { app } = await makeApp()
-    const res = await app.request('/agents')
-    const agents = await res.json() as Agent[]
+    const res = await app.request('/personas')
+    const agents = await res.json() as PersonaRecord[]
     const names = agents.map((a) => a.name)
     expect(names).toContain('Research Assistant')
     expect(names).toContain('Local Assistant')
-    expect(names).not.toContain('My Draft Agent')
+    expect(names).not.toContain('My Draft Persona')
   })
 
   it('searches agents', async () => {
     const { app } = await makeApp()
-    const res = await app.request('/agents?search=research')
-    const agents = await res.json() as Agent[]
+    const res = await app.request('/personas?search=research')
+    const agents = await res.json() as PersonaRecord[]
     expect(agents.map((a) => a.name)).toEqual(['Research Assistant'])
   })
 
   it('returns an agent by username/slug to any caller and 404s unknown slugs', async () => {
     const { app } = await makeApp()
-    const ok = await app.request('/agents/alice/research-assistant')
+    const ok = await app.request('/personas/alice/research-assistant')
     expect(ok.status).toBe(200)
-    const body = await ok.json() as Agent
+    const body = await ok.json() as PersonaRecord
     expect(body.name).toBe('Research Assistant')
 
-    const missing = await app.request('/agents/alice/no-such-agent')
+    const missing = await app.request('/personas/alice/no-such-agent')
     expect(missing.status).toBe(404)
   })
 
   it('creates an agent stamped with the caller username', async () => {
     const { app } = await makeApp()
-    const res = await app.request('/agents', json({ name: 'New Agent', description: 'Fresh' }))
+    const res = await app.request('/personas', json({ name: 'New Persona', description: 'Fresh' }))
     expect(res.status).toBe(201)
-    const agent = await res.json() as Agent
-    expect(agent.slug).toBe('new-agent')
+    const agent = await res.json() as PersonaRecord
+    expect(agent.slug).toBe('new-persona')
     expect(agent.username).toBe('anonymous')
 
-    const mine = await (await app.request('/agents?scope=mine')).json() as Agent[]
-    expect(mine.map((a) => a.name)).toContain('New Agent')
+    const mine = await (await app.request('/personas?scope=mine')).json() as PersonaRecord[]
+    expect(mine.map((a) => a.name)).toContain('New Persona')
   })
 
   it('rejects an agent without a name', async () => {
     const { app } = await makeApp()
-    const res = await app.request('/agents', json({ description: 'no name' }))
+    const res = await app.request('/personas', json({ description: 'no name' }))
     expect(res.status).toBe(400)
     const body = await res.json() as { code: string }
     expect(body.code).toBe('VALIDATION_ERROR')
@@ -86,21 +86,21 @@ describe('Agents REST', () => {
 
   it('creates an agent directly (no publish step exists)', async () => {
     const { app } = await makeApp()
-    const created = await (await app.request('/agents', json({ name: 'Pub Me', description: 'x' }))).json() as Agent
+    const created = await (await app.request('/personas', json({ name: 'Pub Me', description: 'x' }))).json() as PersonaRecord
 
-    const pubList = await (await app.request('/agents')).json() as Agent[]
+    const pubList = await (await app.request('/personas')).json() as PersonaRecord[]
     expect(pubList.map((a) => a.name)).toContain('Pub Me')
 
-    const gone = await app.request(`/agents/${created.id}/publish`, json({ licence: 'MIT' }))
+    const gone = await app.request(`/personas/${created.id}/publish`, json({ licence: 'MIT' }))
     expect(gone.status).toBe(404)
   })
 
   it('deletes an owned agent', async () => {
     const { app } = await makeApp()
-    const created = await (await app.request('/agents', json({ name: 'Bye', description: 'x' }))).json() as Agent
-    const res = await app.request(`/agents/${created.id}`, { method: 'DELETE' })
+    const created = await (await app.request('/personas', json({ name: 'Bye', description: 'x' }))).json() as PersonaRecord
+    const res = await app.request(`/personas/${created.id}`, { method: 'DELETE' })
     expect(res.status).toBe(200)
-    const gone = await app.request(`/agents/localdev/${created.slug}`)
+    const gone = await app.request(`/personas/localdev/${created.slug}`)
     expect(gone.status).toBe(404)
   })
 })
@@ -134,18 +134,18 @@ describe('identity + audit log', () => {
 
   it('stamps the creator from the X-Username header and audit-logs it', async () => {
     const { app } = await makeApp()
-    const res = await app.request('/agents', asAda({ name: 'Ada Agent', description: 'x' }))
+    const res = await app.request('/personas', asAda({ name: 'Ada Persona', description: 'x' }))
     expect(res.status).toBe(201)
-    const agent = await res.json() as Agent
+    const agent = await res.json() as PersonaRecord
     expect(agent.username).toBe('ada')
 
     const audit = await (await app.request('/audit?username=ada')).json() as Array<Record<string, unknown>>
     expect(audit).toHaveLength(1)
-    expect(audit[0]).toMatchObject({ username: 'ada', action: 'agent.create', entityId: agent.id, entitySlug: 'ada-agent' })
+    expect(audit[0]).toMatchObject({ username: 'ada', action: 'persona.create', entityId: agent.id, entitySlug: 'ada-persona' })
 
     // scope=mine follows the declared username
-    const mine = await (await app.request('/agents?scope=mine', { headers: { 'X-Username': 'ada' } })).json() as Agent[]
-    expect(mine.map((a) => a.name)).toContain('Ada Agent')
+    const mine = await (await app.request('/personas?scope=mine', { headers: { 'X-Username': 'ada' } })).json() as PersonaRecord[]
+    expect(mine.map((a) => a.name)).toContain('Ada Persona')
   })
 
   it('seeds audit entries for the demo content', async () => {

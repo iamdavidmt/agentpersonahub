@@ -3,7 +3,7 @@ import {
   AGENTHUB_MCP_SKILL,
   mergeSkillRefs,
   normalizePersona,
-  resolveAgentPersona,
+  resolvePersonaFromRecord,
   validatePersona,
   type AuditAction,
   type AuditLogEntry,
@@ -11,8 +11,7 @@ import {
   type Persona,
   type RequiredSkillRef,
   type RevisionRef,
-  type Agent,
-  type AgentRevision,
+  type PersonaRevision,
   type AssetScope,
   type AuditEntityType,
   type Skill,
@@ -21,13 +20,13 @@ import {
   type SkillFile,
 } from '@agenthub/shared'
 import {
-  applyAgentPatch,
+  applyPersonaPatch,
   applyScopeFields,
   applySkillPatch,
   assetScopeOf,
-  buildCreatedAgent,
+  buildCreatedPersona,
   buildCreatedSkill,
-  filterAgents,
+  filterPersonas,
   filterSkills,
 } from './service.js'
 
@@ -169,7 +168,7 @@ export function canonicalRequiredSkills(
   return [...byKey.values()]
 }
 
-export const AGENT_CONTENT_FIELDS = [
+export const PERSONA_CONTENT_FIELDS = [
   'name', 'description', 'readme', 'avatarUrl', 'persona', 'skills', 'systemInstructions',
   'useCases', 'tags', 'category', 'supportedRuntimes', 'licence',
 ] as const
@@ -190,7 +189,7 @@ export function fieldsChanged<T extends object>(
   )
 }
 
-function scopeSnapshotFields(asset: Agent | Skill): Pick<Agent, 'scope' | 'workspaceId' | 'sourceAssetId' | 'sourceVersion' | 'clonedAt'> {
+function scopeSnapshotFields(asset: PersonaRecord | Skill): Pick<PersonaRecord, 'scope' | 'workspaceId' | 'sourceAssetId' | 'sourceVersion' | 'clonedAt'> {
   return {
     scope: assetScopeOf(asset),
     ...(assetScopeOf(asset) === 'workspace' ? { workspaceId: asset.workspaceId } : {}),
@@ -200,10 +199,10 @@ function scopeSnapshotFields(asset: Agent | Skill): Pick<Agent, 'scope' | 'works
   }
 }
 
-export function agentSnapshot(agent: Agent, username: string, ts: string): AgentRevision {
+export function personaSnapshot(agent: PersonaRecord, username: string, ts: string): PersonaRevision {
   return {
     ...scopeSnapshotFields(agent),
-    agentId: agent.id,
+    personaId: agent.id,
     revision: agent.revision ?? 1,
     slug: agent.slug,
     name: agent.name,
@@ -243,19 +242,19 @@ export function skillSnapshot(skill: Skill, username: string, ts: string): Skill
 }
 
 /**
- * Rebuilds the Agent as it looked at one revision: the snapshot's content
+ * Rebuilds the Persona as it looked at one revision: the snapshot's content
  * with the live record's identity (id, creator username, creation time).
  * `updatedAt` is when that revision was saved; the slug is the one the
  * agent carried then (older snapshots without one fall back to the live slug).
  */
-function agentFromRevision(current: Agent, snap: AgentRevision): Agent {
-  const legacy = snap as AgentRevision & {
+function personaFromRevision(current: PersonaRecord, snap: PersonaRevision): PersonaRecord {
+  const legacy = snap as PersonaRevision & {
     requiredSkills?: RequiredSkillRef[]
     recommendedSkills?: RequiredSkillRef[]
     optionalSkills?: RequiredSkillRef[]
   }
   const skills = mergeSkillRefs(snap.skills, legacy.requiredSkills, legacy.recommendedSkills, legacy.optionalSkills)
-  const agent: Agent = {
+  const agent: PersonaRecord = {
     ...scopeSnapshotFields(current),
     id: current.id,
     slug: snap.slug ?? current.slug,
@@ -279,7 +278,7 @@ function agentFromRevision(current: Agent, snap: AgentRevision): Agent {
   return withUnifiedSkills(clone(agent))
 }
 
-/** Rebuilds the Skill as it looked at one revision — see agentFromRevision. */
+/** Rebuilds the Skill as it looked at one revision — see personaFromRevision. */
 function skillFromRevision(current: Skill, snap: SkillRevision): Skill {
   const next: Skill = {
     ...scopeSnapshotFields(current),
@@ -311,7 +310,7 @@ function skillFromRevision(current: Skill, snap: SkillRevision): Skill {
 /** Which scope of assets a listing returns. */
 export type ScopeKind = 'global' | 'workspace' | 'available'
 
-export interface AgentListFilter {
+export interface PersonaListFilter {
   /** Creator username to list items by. */
   username?: string | undefined
   search?: string | undefined
@@ -381,12 +380,12 @@ export interface WorkspaceContextResult {
 
 export interface WorkspaceOverview {
   workspace: Workspace
-  agents: Agent[]
+  agents: PersonaRecord[]
   skills: Skill[]
   counts: { agents: number; skills: number }
 }
 
-export interface CreateAgentInput {
+export interface CreatePersonaInput {
   name: string
   description: string
   /** Destination scope; defaults from the active workspace context, else global. */
@@ -394,12 +393,12 @@ export interface CreateAgentInput {
   workspaceId?: string | undefined
   readme?: string | undefined
   avatarUrl?: string | undefined
-  persona?: Agent['persona'] | undefined
+  persona?: PersonaRecord['persona'] | undefined
   skills?: RequiredSkillRef[] | undefined
   systemInstructions?: string | undefined
   useCases?: string[] | undefined
   tags?: string[] | undefined
-  category?: Agent['category'] | undefined
+  category?: PersonaRecord['category'] | undefined
   supportedRuntimes?: string[] | undefined
   licence?: LicenceId | undefined
 }
@@ -428,19 +427,19 @@ export interface CreateSkillInput {
 // (on every mutation). Updates/deletes are not ownership-checked.
 
 export interface Registry {
-  listAgents(filter?: AgentListFilter, ctx?: WorkspaceContext): Promise<Agent[]>
-  getAgentById(id: string, ctx?: WorkspaceContext): Promise<Agent | undefined>
-  getAgentBySlug(username: string, slug: string, ctx?: WorkspaceContext): Promise<Agent | undefined>
-  createAgent(username: string, input: CreateAgentInput, ctx?: WorkspaceContext): Promise<Agent>
-  updateAgent(id: string, username: string, patch: Partial<CreateAgentInput>, ctx?: WorkspaceContext): Promise<Agent | null>
-  deleteAgent(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean>
+  listPersonas(filter?: PersonaListFilter, ctx?: WorkspaceContext): Promise<PersonaRecord[]>
+  getPersonaById(id: string, ctx?: WorkspaceContext): Promise<PersonaRecord | undefined>
+  getPersonaBySlug(username: string, slug: string, ctx?: WorkspaceContext): Promise<PersonaRecord | undefined>
+  createPersona(username: string, input: CreatePersonaInput, ctx?: WorkspaceContext): Promise<PersonaRecord>
+  updatePersona(id: string, username: string, patch: Partial<CreatePersonaInput>, ctx?: WorkspaceContext): Promise<PersonaRecord | null>
+  deletePersona(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean>
   /** Clone a persona into a workspace (or duplicate it within its own). Null when the source is not found/accessible in `ctx`. */
-  cloneAgent(sourceId: string, username: string, destination?: CloneDestination, ctx?: WorkspaceContext): Promise<Agent | null>
-  listAgentRevisions(agentId: string): Promise<AgentRevision[]>
-  /** Agent at a revision ref (`'latest'` or a revision number), by creator username + slug. */
-  getAgentAtRevision(username: string, slug: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Agent | undefined>
-  /** Agent at a revision ref, by id. */
-  getAgentRevisionById(id: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Agent | undefined>
+  clonePersona(sourceId: string, username: string, destination?: CloneDestination, ctx?: WorkspaceContext): Promise<PersonaRecord | null>
+  listPersonaRevisions(personaId: string): Promise<PersonaRevision[]>
+  /** Persona at a revision ref (`'latest'` or a revision number), by creator username + slug. */
+  getPersonaAtRevision(username: string, slug: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<PersonaRecord | undefined>
+  /** Persona at a revision ref, by id. */
+  getPersonaRevisionById(id: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<PersonaRecord | undefined>
 
   listSkills(filter?: SkillListFilter, ctx?: WorkspaceContext): Promise<Skill[]>
   getSkillById(id: string, ctx?: WorkspaceContext): Promise<Skill | undefined>
@@ -472,13 +471,13 @@ export interface Registry {
 // ─── Persistence interface (implemented by memory + DynamoDB stores) ────────
 
 export interface RegistryPersistence {
-  listAgents(filter: AgentListFilter): Promise<Agent[]>
-  getAgentById(id: string): Promise<Agent | undefined>
-  putAgent(agent: Agent): Promise<void>
-  deleteAgentCascade(id: string, username: string): Promise<void>
-  listAgentRevisions(agentId: string): Promise<AgentRevision[]>
-  putAgentRevision(snapshot: AgentRevision): Promise<void>
-  listCreatorAgentSlugs(username: string): Promise<Array<{ id: string; slug: string }>>
+  listPersonas(filter: PersonaListFilter): Promise<PersonaRecord[]>
+  getPersonaById(id: string): Promise<PersonaRecord | undefined>
+  putPersona(agent: PersonaRecord): Promise<void>
+  deletePersonaCascade(id: string, username: string): Promise<void>
+  listPersonaRevisions(personaId: string): Promise<PersonaRevision[]>
+  putPersonaRevision(snapshot: PersonaRevision): Promise<void>
+  listCreatorPersonaSlugs(username: string): Promise<Array<{ id: string; slug: string }>>
 
   listSkills(filter: SkillListFilter): Promise<Skill[]>
   getSkillById(id: string): Promise<Skill | undefined>
@@ -524,20 +523,20 @@ function uniqueSlugFrom(
  * optionalSkills instead of skills — merge them (deduped, skills first)
  * and drop the legacy fields from the returned copy.
  */
-export function withUnifiedSkills(agent: Agent): Agent {
-  const legacy = agent as Agent & {
+export function withUnifiedSkills(agent: PersonaRecord): PersonaRecord {
+  const legacy = agent as PersonaRecord & {
     requiredSkills?: RequiredSkillRef[]
     recommendedSkills?: RequiredSkillRef[]
     optionalSkills?: RequiredSkillRef[]
   }
   const skills = mergeSkillRefs(agent.skills, legacy.requiredSkills, legacy.recommendedSkills, legacy.optionalSkills)
-  const rest = { ...legacy } as Agent & { requiredSkills?: unknown; recommendedSkills?: unknown; optionalSkills?: unknown }
+  const rest = { ...legacy } as PersonaRecord & { requiredSkills?: unknown; recommendedSkills?: unknown; optionalSkills?: unknown }
   delete rest.requiredSkills
   delete rest.recommendedSkills
   delete rest.optionalSkills
-  const normalized = { ...rest, ...(skills.length ? { skills } : {}) } as Agent
+  const normalized = { ...rest, ...(skills.length ? { skills } : {}) } as PersonaRecord
   if (!normalized.persona) {
-    const derivedPersona = resolveAgentPersona(normalized)
+    const derivedPersona = resolvePersonaFromRecord(normalized)
     if (derivedPersona) normalized.persona = derivedPersona
   }
   applyScopeFields(normalized, agent)
@@ -545,7 +544,7 @@ export function withUnifiedSkills(agent: Agent): Agent {
 }
 
 /** Normalizes a skill copy's scope fields (legacy records read as global). */
-function withScope<T extends Agent | Skill>(asset: T): T {
+function withScope<T extends PersonaRecord | Skill>(asset: T): T {
   const copy = clone(asset)
   applyScopeFields(copy, asset)
   return copy
@@ -577,7 +576,7 @@ export class RegistryService implements Registry {
   // ─── Workspace scope helpers ───────────────────────────────────────────────
 
   /** An asset is readable in `ctx` when global, or owned by the active workspace. */
-  protected accessible(asset: Agent | Skill, ctx?: WorkspaceContext): boolean {
+  protected accessible(asset: PersonaRecord | Skill, ctx?: WorkspaceContext): boolean {
     return assetScopeOf(asset) === 'global' || ctx?.workspaceId === asset.workspaceId
   }
 
@@ -631,7 +630,7 @@ export class RegistryService implements Registry {
 
   /** Resolves a clone destination: explicit workspace, else (for workspace sources) their own, else the active workspace. */
   protected async resolveCloneDestination(
-    source: Agent | Skill,
+    source: PersonaRecord | Skill,
     destination: CloneDestination,
     ctx?: WorkspaceContext,
   ): Promise<string> {
@@ -655,7 +654,7 @@ export class RegistryService implements Registry {
 
   /** Content patches never move an asset between scopes. */
   protected checkPatchScope(
-    current: Agent | Skill,
+    current: PersonaRecord | Skill,
     patch: { scope?: AssetScope | undefined; workspaceId?: string | undefined },
   ): void {
     if (patch.scope === undefined && patch.workspaceId === undefined) return
@@ -683,77 +682,77 @@ export class RegistryService implements Registry {
     }
   }
 
-  // Agents ──────────────────────────────────────────────────────────────────
+  // Personas ──────────────────────────────────────────────────────────────────
 
-  async listAgents(filter: AgentListFilter = {}, ctx?: WorkspaceContext): Promise<Agent[]> {
+  async listPersonas(filter: PersonaListFilter = {}, ctx?: WorkspaceContext): Promise<PersonaRecord[]> {
     const context = await this.resolveContext(ctx)
     this.assertWorkspaceFilter(filter, context)
     const activeWorkspaceId = filter.activeWorkspaceId ?? context.workspaceId
-    return (await this.db.listAgents({ ...filter, activeWorkspaceId })).map((a) => withUnifiedSkills(clone(a)))
+    return (await this.db.listPersonas({ ...filter, activeWorkspaceId })).map((a) => withUnifiedSkills(clone(a)))
   }
 
-  async getAgentById(id: string, ctx?: WorkspaceContext): Promise<Agent | undefined> {
+  async getPersonaById(id: string, ctx?: WorkspaceContext): Promise<PersonaRecord | undefined> {
     const context = await this.resolveContext(ctx)
-    const agent = await this.db.getAgentById(id)
+    const agent = await this.db.getPersonaById(id)
     if (!agent || !this.accessible(agent, context)) return undefined
     return withUnifiedSkills(clone(agent))
   }
 
-  async getAgentBySlug(username: string, slug: string, ctx?: WorkspaceContext): Promise<Agent | undefined> {
+  async getPersonaBySlug(username: string, slug: string, ctx?: WorkspaceContext): Promise<PersonaRecord | undefined> {
     const context = await this.resolveContext(ctx)
-    const owned = await this.db.listAgents({ username, activeWorkspaceId: context.workspaceId })
+    const owned = await this.db.listPersonas({ username, activeWorkspaceId: context.workspaceId })
     const agent = owned.find((a) => a.slug === slug)
     return agent ? withUnifiedSkills(clone(agent)) : undefined
   }
 
-  async createAgent(username: string, input: CreateAgentInput, ctx?: WorkspaceContext): Promise<Agent> {
+  async createPersona(username: string, input: CreatePersonaInput, ctx?: WorkspaceContext): Promise<PersonaRecord> {
     const context = await this.resolveContext(ctx)
     const destination = await this.resolveCreateDestination(input, context)
     const ts = now()
-    const slug = uniqueSlugFrom(await this.db.listCreatorAgentSlugs(username), slugify(input.name))
-    const agent = buildCreatedAgent(username, input, slug, randomUUID(), ts, destination)
-    await this.db.putAgent(agent)
-    await this.db.putAgentRevision(agentSnapshot(agent, username, ts))
-    await this.recordAudit(username, 'agent.create', 'agent', agent.id, agent.slug, agent.username)
+    const slug = uniqueSlugFrom(await this.db.listCreatorPersonaSlugs(username), slugify(input.name))
+    const agent = buildCreatedPersona(username, input, slug, randomUUID(), ts, destination)
+    await this.db.putPersona(agent)
+    await this.db.putPersonaRevision(personaSnapshot(agent, username, ts))
+    await this.recordAudit(username, 'persona.create', 'persona', agent.id, agent.slug, agent.username)
     return clone(agent)
   }
 
-  async updateAgent(id: string, username: string, patch: Partial<CreateAgentInput>, ctx?: WorkspaceContext): Promise<Agent | null> {
+  async updatePersona(id: string, username: string, patch: Partial<CreatePersonaInput>, ctx?: WorkspaceContext): Promise<PersonaRecord | null> {
     const context = await this.resolveContext(ctx)
-    const agent = await this.db.getAgentById(id)
+    const agent = await this.db.getPersonaById(id)
     if (!agent || !this.accessible(agent, context)) return null
     this.checkPatchScope(agent, patch)
     const resolvedSlug = patch.name && patch.name !== agent.name
-      ? uniqueSlugFrom(await this.db.listCreatorAgentSlugs(agent.username), slugify(patch.name), agent.id)
+      ? uniqueSlugFrom(await this.db.listCreatorPersonaSlugs(agent.username), slugify(patch.name), agent.id)
       : undefined
-    const { updated, changed } = applyAgentPatch(clone(agent), patch, resolvedSlug, now())
-    await this.db.putAgent(updated)
+    const { updated, changed } = applyPersonaPatch(clone(agent), patch, resolvedSlug, now())
+    await this.db.putPersona(updated)
     if (changed) {
-      await this.db.putAgentRevision(agentSnapshot(updated, username, updated.updatedAt))
+      await this.db.putPersonaRevision(personaSnapshot(updated, username, updated.updatedAt))
     }
-    await this.recordAudit(username, 'agent.update', 'agent', updated.id, updated.slug, updated.username)
+    await this.recordAudit(username, 'persona.update', 'persona', updated.id, updated.slug, updated.username)
     return withUnifiedSkills(clone(updated))
   }
 
-  async deleteAgent(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean> {
+  async deletePersona(id: string, username: string, ctx?: WorkspaceContext): Promise<boolean> {
     const context = await this.resolveContext(ctx)
-    const agent = await this.db.getAgentById(id)
+    const agent = await this.db.getPersonaById(id)
     if (!agent || !this.accessible(agent, context)) return false
-    await this.db.deleteAgentCascade(id, agent.username)
-    await this.recordAudit(username, 'agent.delete', 'agent', agent.id, agent.slug, agent.username)
+    await this.db.deletePersonaCascade(id, agent.username)
+      await this.recordAudit(username, 'persona.delete', 'persona', agent.id, agent.slug, agent.username)
     return true
   }
 
-  async cloneAgent(sourceId: string, username: string, destination: CloneDestination = {}, ctx?: WorkspaceContext): Promise<Agent | null> {
+  async clonePersona(sourceId: string, username: string, destination: CloneDestination = {}, ctx?: WorkspaceContext): Promise<PersonaRecord | null> {
     const context = await this.resolveContext(ctx)
-    const source = await this.db.getAgentById(sourceId)
+    const source = await this.db.getPersonaById(sourceId)
     if (!source || !this.accessible(source, context)) return null
     const workspaceId = await this.resolveCloneDestination(source, destination, context)
     const ts = now()
     const name = destination.name?.trim() ? destination.name.trim() : source.name
-    const slug = uniqueSlugFrom(await this.db.listCreatorAgentSlugs(username), slugify(name))
+    const slug = uniqueSlugFrom(await this.db.listCreatorPersonaSlugs(username), slugify(name))
     const copy = withUnifiedSkills(clone(source))
-    const agent: Agent = {
+    const agent: PersonaRecord = {
       ...copy,
       id: randomUUID(),
       slug,
@@ -768,39 +767,39 @@ export class RegistryService implements Registry {
       createdAt: ts,
       updatedAt: ts,
     }
-    await this.db.putAgent(agent)
-    await this.db.putAgentRevision(agentSnapshot(agent, username, ts))
-    await this.recordAudit(username, 'agent.clone', 'agent', agent.id, agent.slug, agent.username)
+    await this.db.putPersona(agent)
+    await this.db.putPersonaRevision(personaSnapshot(agent, username, ts))
+    await this.recordAudit(username, 'persona.clone', 'persona', agent.id, agent.slug, agent.username)
     return clone(agent)
   }
 
-  async listAgentRevisions(agentId: string): Promise<AgentRevision[]> {
-    const revisions = await this.db.listAgentRevisions(agentId)
+  async listPersonaRevisions(personaId: string): Promise<PersonaRevision[]> {
+    const revisions = await this.db.listPersonaRevisions(personaId)
     return clone(revisions).sort((a, b) => a.revision - b.revision)
   }
 
-  async getAgentRevisionById(id: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Agent | undefined> {
+  async getPersonaRevisionById(id: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<PersonaRecord | undefined> {
     const context = await this.resolveContext(ctx)
-    const agent = await this.db.getAgentById(id)
+    const agent = await this.db.getPersonaById(id)
     if (!agent || !this.accessible(agent, context)) return undefined
     const current = withUnifiedSkills(clone(agent))
     if (revision === 'latest') return current
-    const snap = (await this.db.listAgentRevisions(id)).find((r) => r.revision === revision)
-    return snap ? agentFromRevision(current, clone(snap)) : undefined
+    const snap = (await this.db.listPersonaRevisions(id)).find((r) => r.revision === revision)
+    return snap ? personaFromRevision(current, clone(snap)) : undefined
   }
 
-  async getAgentAtRevision(username: string, slug: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Agent | undefined> {
+  async getPersonaAtRevision(username: string, slug: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<PersonaRecord | undefined> {
     const context = await this.resolveContext(ctx)
-    const owned = await this.db.listAgents({ username, activeWorkspaceId: context.workspaceId })
+    const owned = await this.db.listPersonas({ username, activeWorkspaceId: context.workspaceId })
     const current = owned.find((a) => a.slug === slug)
-    if (current) return this.getAgentRevisionById(current.id, revision, context)
+    if (current) return this.getPersonaRevisionById(current.id, revision, context)
     // A numbered ref under a slug the agent carried at that revision (before
     // a rename) still resolves; 'latest' only resolves under the live slug.
     if (revision === 'latest') return undefined
     for (const candidate of owned) {
-      const snaps = await this.db.listAgentRevisions(candidate.id)
+      const snaps = await this.db.listPersonaRevisions(candidate.id)
       const snap = snaps.find((r) => r.revision === revision && (r.slug ?? candidate.slug) === slug)
-      if (snap) return agentFromRevision(withUnifiedSkills(clone(candidate)), clone(snap))
+      if (snap) return personaFromRevision(withUnifiedSkills(clone(candidate)), clone(snap))
     }
     return undefined
   }
@@ -979,7 +978,7 @@ export class RegistryService implements Registry {
     if (!opts.confirm) {
       throw new RegistryError('CONFIRMATION_REQUIRED', 'Deleting a workspace requires explicit confirmation (confirm: true).')
     }
-    const workspaceAgents = await this.db.listAgents({ workspaceId: id })
+    const workspaceAgents = await this.db.listPersonas({ workspaceId: id })
     const workspaceSkills = await this.db.listSkills({ workspaceId: id })
     const counts = {
       agents: workspaceAgents.length,
@@ -992,8 +991,8 @@ export class RegistryService implements Registry {
       )
     }
     for (const agent of workspaceAgents) {
-      await this.db.deleteAgentCascade(agent.id, agent.username)
-      await this.recordAudit(username, 'agent.delete', 'agent', agent.id, agent.slug, agent.username)
+      await this.db.deletePersonaCascade(agent.id, agent.username)
+    await this.recordAudit(username, 'persona.delete', 'persona', agent.id, agent.slug, agent.username)
     }
     for (const skill of workspaceSkills) {
       await this.db.deleteSkillCascade(skill.id, skill.username)
@@ -1007,7 +1006,7 @@ export class RegistryService implements Registry {
   async getWorkspaceOverview(id: string): Promise<WorkspaceOverview | undefined> {
     const ws = await this.db.getWorkspaceById(id)
     if (!ws) return undefined
-    const agents = (await this.db.listAgents({ workspaceId: id })).map((a) => withUnifiedSkills(clone(a)))
+    const agents = (await this.db.listPersonas({ workspaceId: id })).map((a) => withUnifiedSkills(clone(a)))
     const skills = (await this.db.listSkills({ workspaceId: id })).map((s) => withScope(s))
     return {
       workspace: clone(ws),
@@ -1045,42 +1044,42 @@ export class RegistryService implements Registry {
 // ─── In-memory persistence (local dev / tests) ───────────────────────────────
 
 class MemoryPersistence implements RegistryPersistence {
-  private agents = new Map<string, Agent>()
+  private agents = new Map<string, Persona>()
   private skills = new Map<string, Skill>()
-  private agentRevisions = new Map<string, AgentRevision[]>()
+  private agentRevisions = new Map<string, PersonaRevision[]>()
   private skillRevisions = new Map<string, SkillRevision[]>()
   private auditEntries: AuditLogEntry[] = []
   private workspaces = new Map<string, Workspace>()
 
-  async listAgents(filter: AgentListFilter): Promise<Agent[]> {
-    return filterAgents([...this.agents.values()], filter)
+  async listPersonas(filter: PersonaListFilter): Promise<PersonaRecord[]> {
+    return filterPersonas([...this.agents.values()], filter)
   }
 
-  async getAgentById(id: string): Promise<Agent | undefined> {
+  async getPersonaById(id: string): Promise<PersonaRecord | undefined> {
     return this.agents.get(id)
   }
 
-  async putAgent(agent: Agent): Promise<void> {
+  async putPersona(agent: PersonaRecord): Promise<void> {
     this.agents.set(agent.id, clone(agent))
   }
 
-  async deleteAgentCascade(id: string): Promise<void> {
+  async deletePersonaCascade(id: string): Promise<void> {
     this.agents.delete(id)
     this.agentRevisions.delete(id)
   }
 
-  async listAgentRevisions(agentId: string): Promise<AgentRevision[]> {
-    return [...(this.agentRevisions.get(agentId) ?? [])]
+  async listPersonaRevisions(personaId: string): Promise<PersonaRevision[]> {
+    return [...(this.agentRevisions.get(personaId) ?? [])]
   }
 
-  async putAgentRevision(snapshot: AgentRevision): Promise<void> {
-    const existing = this.agentRevisions.get(snapshot.agentId) ?? []
+  async putPersonaRevision(snapshot: PersonaRevision): Promise<void> {
+    const existing = this.agentRevisions.get(snapshot.personaId) ?? []
     // Re-putting the same revision (e.g. seed + ensure paths) must not duplicate.
     const deduped = existing.filter((r) => r.revision !== snapshot.revision)
-    this.agentRevisions.set(snapshot.agentId, [...deduped, clone(snapshot)])
+    this.agentRevisions.set(snapshot.personaId, [...deduped, clone(snapshot)])
   }
 
-  async listCreatorAgentSlugs(username: string): Promise<Array<{ id: string; slug: string }>> {
+  async listCreatorPersonaSlugs(username: string): Promise<Array<{ id: string; slug: string }>> {
     return [...this.agents.values()]
       .filter((a) => a.username === username)
       .map((a) => ({ id: a.id, slug: a.slug }))
@@ -1202,7 +1201,7 @@ export async function seedRegistry(registry: Registry): Promise<void> {
     licence: 'Apache-2.0',
   })
 
-  await registry.createAgent('alice', {
+  await registry.createPersona('alice', {
     name: 'Research Assistant',
     description: 'Helps you research topics and write cited summaries.',
     readme: '# Research Assistant\n\nUses the Web Research skill to gather sources and draft summaries.',
@@ -1251,9 +1250,9 @@ export async function seedRegistry(registry: Registry): Promise<void> {
     licence: 'MIT',
   })
 
-  await registry.createAgent('localdev', {
+  await registry.createPersona('localdev', {
     name: 'Local Assistant',
-    description: 'An example agent created with the localdev username. Edit it from My Agents or via MCP.',
+    description: 'An example agent created with the localdev username. Edit it from My Personas or via MCP.',
     systemInstructions: 'You are a helpful local assistant.',
     tags: ['local'],
   })

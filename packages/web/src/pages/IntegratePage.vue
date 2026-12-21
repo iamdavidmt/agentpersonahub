@@ -39,7 +39,7 @@ import { AGENTHUB_MCP_SKILL_HANDLE } from '@agenthub/shared'
           to a global or other-workspace caller. The <span class="font-mono text-xs">get_workspace_context</span>
           (MCP) / <span class="font-mono text-xs">GET /workspaces/:id/context</span> (REST) returns the
           active workspace's instructions, and
-          <span class="font-mono text-xs">clone_agent</span> / <span class="font-mono text-xs">clone_skill</span>
+          <span class="font-mono text-xs">clone_persona</span> / <span class="font-mono text-xs">clone_skill</span>
           copy a global asset into a workspace as an independently editable copy.
         </p>
       </div>
@@ -89,15 +89,15 @@ import { AGENTHUB_MCP_SKILL_HANDLE } from '@agenthub/shared'
             The <span class="font-mono text-xs">load_persona</span> prompt walks a client through
             retrieving and applying a persona while preserving the host harness's own system
             instructions and safety constraints. To run or edit a persona, call
-            <span class="font-mono text-xs">get_agent</span> and read it directly — records are
+            <span class="font-mono text-xs">get_persona_record</span> and read it directly — records are
             shared, and changes are audit-logged under your username.
           </dd>
         </div>
         <div>
           <dt class="font-medium">Manage personas and skills</dt>
           <dd class="mt-1 text-muted-foreground">
-            <span class="font-mono text-xs">create_agent</span>, <span class="font-mono text-xs">update_agent</span>,
-            <span class="font-mono text-xs">delete_agent</span> (and the skill equivalents) manage
+            <span class="font-mono text-xs">create_persona</span>, <span class="font-mono text-xs">update_persona</span>,
+            <span class="font-mono text-xs">delete_persona</span> (and the skill equivalents) manage
             items; every content-changing save bumps a revision, and every mutation is recorded
             in the audit log under your username. Distribution itself is read-only.
           </dd>

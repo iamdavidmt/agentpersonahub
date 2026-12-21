@@ -25,7 +25,7 @@ onMounted(async () => {
 })
 
 async function create(payload: AgentEditorPayload): Promise<void> {
-  await api.post('/agents', {
+  await api.post('/personas', {
     ...payload,
     scope: destination.value ? 'workspace' : 'global',
     workspaceId: destination.value || undefined,

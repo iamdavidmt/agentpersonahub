@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createApp } from '../../src/app.js'
 import { InMemoryRegistry, createSeededRegistry } from '../../src/store/registry.js'
-import type { Agent, Skill } from '@agenthub/shared'
+import type { PersonaRecord, Skill } from '@agenthub/shared'
 
 const json = (body: unknown): RequestInit => ({
   method: 'POST',
@@ -18,14 +18,14 @@ const put = (body: unknown): RequestInit => ({
 describe('registry revisions', () => {
   it('records revision 1 on create and bumps on change, with snapshots', async () => {
     const registry = new InMemoryRegistry()
-    const agent = await registry.createAgent('localdev', { name: 'A', description: 'v1' })
+    const agent = await registry.createPersona('localdev', { name: 'A', description: 'v1' })
     expect(agent.revision).toBe(1)
 
-    const updated = await registry.updateAgent(agent.id, 'localdev', { description: 'v2' })
+    const updated = await registry.updatePersona(agent.id, 'localdev', { description: 'v2' })
     expect(updated?.revision).toBe(2)
     expect(updated?.description).toBe('v2')
 
-    const revisions = await registry.listAgentRevisions(agent.id)
+    const revisions = await registry.listPersonaRevisions(agent.id)
     expect(revisions.map((r) => r.revision)).toEqual([1, 2])
     expect(revisions[0]?.description).toBe('v1')
     expect(revisions[1]?.description).toBe('v2')
@@ -33,10 +33,10 @@ describe('registry revisions', () => {
 
   it('does not bump the revision when a save changes nothing', async () => {
     const registry = new InMemoryRegistry()
-    const agent = await registry.createAgent('localdev', { name: 'A', description: 'same' })
-    const again = await registry.updateAgent(agent.id, 'localdev', { description: 'same', name: 'A' })
+    const agent = await registry.createPersona('localdev', { name: 'A', description: 'same' })
+    const again = await registry.updatePersona(agent.id, 'localdev', { description: 'same', name: 'A' })
     expect(again?.revision).toBe(1)
-    expect(await registry.listAgentRevisions(agent.id)).toHaveLength(1)
+    expect(await registry.listPersonaRevisions(agent.id)).toHaveLength(1)
   })
 
   it('versions skill saves the same way', async () => {
@@ -51,26 +51,26 @@ describe('registry revisions', () => {
 
   it('resolves revisions by slug for latest and numbered refs (registry)', async () => {
     const registry = new InMemoryRegistry()
-    const agent = await registry.createAgent('localdev', { name: 'Alpha Agent', description: 'v1' })
-    await registry.updateAgent(agent.id, 'localdev', { name: 'Beta Agent', description: 'v2' })
+    const agent = await registry.createPersona('localdev', { name: 'Alpha Persona', description: 'v1' })
+    await registry.updatePersona(agent.id, 'localdev', { name: 'Beta Persona', description: 'v2' })
 
-    const latest = await registry.getAgentAtRevision('localdev', 'beta-agent', 'latest')
+    const latest = await registry.getPersonaAtRevision('localdev', 'beta-persona', 'latest')
     expect(latest?.revision).toBe(2)
     expect(latest?.description).toBe('v2')
 
-    const first = await registry.getAgentAtRevision('localdev', 'beta-agent', 1)
+    const first = await registry.getPersonaAtRevision('localdev', 'beta-persona', 1)
     expect(first?.revision).toBe(1)
     expect(first?.description).toBe('v1')
-    expect(first?.name).toBe('Alpha Agent')
+    expect(first?.name).toBe('Alpha Persona')
 
     // The slug the agent carried at revision 1 still resolves that revision.
-    const historical = await registry.getAgentAtRevision('localdev', 'alpha-agent', 1)
+    const historical = await registry.getPersonaAtRevision('localdev', 'alpha-persona', 1)
     expect(historical?.revision).toBe(1)
-    expect(historical?.slug).toBe('alpha-agent')
+    expect(historical?.slug).toBe('alpha-persona')
 
-    expect(await registry.getAgentAtRevision('localdev', 'beta-agent', 99)).toBeUndefined()
-    expect(await registry.getAgentRevisionById(agent.id, 1)).toMatchObject({ revision: 1, description: 'v1' })
-    expect((await registry.getAgentRevisionById(agent.id, 'latest'))?.revision).toBe(2)
+    expect(await registry.getPersonaAtRevision('localdev', 'beta-agent', 99)).toBeUndefined()
+    expect(await registry.getPersonaRevisionById(agent.id, 1)).toMatchObject({ revision: 1, description: 'v1' })
+    expect((await registry.getPersonaRevisionById(agent.id, 'latest'))?.revision).toBe(2)
   })
 
   it('resolves skill revisions the same way (registry)', async () => {
@@ -92,19 +92,19 @@ describe('REST revisions + llms.txt', () => {
   it('serves revision history to any caller (no creator-only leftover)', async () => {
     const registry = await createSeededRegistry()
     const app = createApp({ registry })
-    const created = await (await app.request('/agents', json({ name: 'Rev Me', description: 'one' }))).json() as Agent
-    await app.request(`/agents/${created.id}`, put({ description: 'two' }))
+    const created = await (await app.request('/personas', json({ name: 'Rev Me', description: 'one' }))).json() as PersonaRecord
+    await app.request(`/personas/${created.id}`, put({ description: 'two' }))
 
-    const mine = await app.request(`/agents/${created.id}/revisions`)
+    const mine = await app.request(`/personas/${created.id}/revisions`)
     expect(mine.status).toBe(200)
     const revisions = await mine.json() as Array<{ revision: number; description: string }>
     expect(revisions.map((r) => [r.revision, r.description])).toEqual([[1, 'one'], [2, 'two']])
 
     // Alice's agent: a non-creator caller can still read its revision history,
     // so anyone viewing the agent can reference the revision they want.
-    const aliceAgents = await registry.listAgents({ username: 'alice' })
+    const aliceAgents = await registry.listPersonas({ username: 'alice' })
     const alices = aliceAgents[0]!
-    const other = await app.request(`/agents/${alices.id}/revisions`, { headers: { 'X-Username': 'mallory' } })
+    const other = await app.request(`/personas/${alices.id}/revisions`, { headers: { 'X-Username': 'mallory' } })
     expect(other.status).toBe(200)
     expect(((await other.json()) as Array<{ revision: number }>).map((r) => r.revision)).toEqual([1])
   })
@@ -112,30 +112,30 @@ describe('REST revisions + llms.txt', () => {
   it('serves an agent at /latest and /<revision> via REST', async () => {
     const registry = new InMemoryRegistry()
     const app = createApp({ registry })
-    const created = await (await app.request('/agents', json({ name: 'Ref Me', description: 'one' }))).json() as Agent
-    await app.request(`/agents/${created.id}`, put({ description: 'two' }))
+    const created = await (await app.request('/personas', json({ name: 'Ref Me', description: 'one' }))).json() as PersonaRecord
+    await app.request(`/personas/${created.id}`, put({ description: 'two' }))
 
-    const latest = await app.request(`/agents/anonymous/ref-me/latest`)
+    const latest = await app.request(`/personas/anonymous/ref-me/latest`)
     expect(latest.status).toBe(200)
     expect(await latest.json()).toMatchObject({ revision: 2, description: 'two' })
 
-    const first = await app.request(`/agents/anonymous/ref-me/1`)
+    const first = await app.request(`/personas/anonymous/ref-me/1`)
     expect(first.status).toBe(200)
     expect(await first.json()).toMatchObject({ revision: 1, description: 'one' })
 
-    const vStyles = await app.request(`/agents/anonymous/ref-me/v1`)
+    const vStyles = await app.request(`/personas/anonymous/ref-me/v1`)
     expect(vStyles.status).toBe(200)
-    expect(((await vStyles.json()) as Agent).revision).toBe(1)
+    expect(((await vStyles.json()) as PersonaRecord).revision).toBe(1)
 
     // No segment still means latest (backwards compatible).
-    const bare = await app.request(`/agents/anonymous/ref-me`)
-    expect(((await bare.json()) as Agent).revision).toBe(2)
+    const bare = await app.request(`/personas/anonymous/ref-me`)
+    expect(((await bare.json()) as PersonaRecord).revision).toBe(2)
 
-    expect((await app.request(`/agents/anonymous/ref-me/99`)).status).toBe(404)
-    const malformed = await app.request(`/agents/anonymous/ref-me/bogus`)
+    expect((await app.request(`/personas/anonymous/ref-me/99`)).status).toBe(404)
+    const malformed = await app.request(`/personas/anonymous/ref-me/bogus`)
     expect(malformed.status).toBe(400)
     expect(((await malformed.json()) as { code: string }).code).toBe('VALIDATION_ERROR')
-    const missing = await app.request(`/agents/anonymous/ref-me/99`)
+    const missing = await app.request(`/personas/anonymous/ref-me/99`)
     expect(((await missing.json()) as { message: string }).message).toContain('Persona revision not found')
   })
 
@@ -156,18 +156,18 @@ describe('REST revisions + llms.txt', () => {
   it('exports the persona bundle at a referenced revision', async () => {
     const registry = new InMemoryRegistry()
     const app = createApp({ registry })
-    const created = await (await app.request('/agents', json({ name: 'Export Me', description: 'one' }))).json() as Agent
-    await app.request(`/agents/${created.id}`, put({ description: 'two' }))
+    const created = await (await app.request('/personas', json({ name: 'Export Me', description: 'one' }))).json() as PersonaRecord
+    await app.request(`/personas/${created.id}`, put({ description: 'two' }))
 
-    const pinned = await app.request(`/agents/${created.id}/persona/export?format=markdown&revision=1`)
+    const pinned = await app.request(`/personas/${created.id}/persona/export?format=markdown&revision=1`)
     expect(pinned.status).toBe(200)
     expect(await pinned.text()).toContain('revision: 1')
 
-    const latest = await app.request(`/agents/${created.id}/persona/export?format=markdown&revision=latest`)
+    const latest = await app.request(`/personas/${created.id}/persona/export?format=markdown&revision=latest`)
     expect(await latest.text()).toContain('revision: 2')
 
-    expect((await app.request(`/agents/${created.id}/persona/export?revision=99`)).status).toBe(404)
-    expect((await app.request(`/agents/${created.id}/persona/export?revision=bogus`)).status).toBe(400)
+    expect((await app.request(`/personas/${created.id}/persona/export?revision=99`)).status).toBe(404)
+    expect((await app.request(`/personas/${created.id}/persona/export?revision=bogus`)).status).toBe(400)
   })
 
   it('serves skill revisions', async () => {
@@ -187,7 +187,7 @@ describe('REST revisions + llms.txt', () => {
     expect(res.headers.get('content-type')).toContain('text/plain')
     const text = await res.text()
     expect(text).toContain('/mcp')
-    expect(text).toContain('get_agent')
+    expect(text).toContain('get_persona_record')
     expect(text).toContain('audit')
     expect(text).not.toContain('use_skill')
     expect(text).toContain('revision')

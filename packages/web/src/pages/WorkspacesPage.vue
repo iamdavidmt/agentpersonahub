@@ -6,7 +6,7 @@ import { useModalDialog } from '@/lib/dialog.js'
 import type { Workspace } from '@agenthub/shared'
 
 interface WorkspaceWithCounts extends Workspace {
-  agentCount?: number
+  personaCount?: number
   skillCount?: number
 }
 
@@ -180,7 +180,7 @@ onMounted(load)
             </div>
             <p v-if="ws.description" class="mt-1 max-w-prose text-sm text-muted-foreground">{{ ws.description }}</p>
             <p class="mt-1.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-              <span>{{ ws.agentCount ?? 0 }} persona{{ ws.agentCount === 1 ? '' : 's' }}</span>
+              <span>{{ ws.personaCount ?? 0 }} persona{{ ws.personaCount === 1 ? '' : 's' }}</span>
               <span>{{ ws.skillCount ?? 0 }} skill{{ ws.skillCount === 1 ? '' : 's' }}</span>
             </p>
           </div>

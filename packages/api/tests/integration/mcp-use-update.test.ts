@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMcpServer } from '../../src/mcp/server.js'
 import { createSeededRegistry } from '../../src/store/registry.js'
-import type { Agent, Skill } from '@agenthub/shared'
+import type { PersonaRecord, Skill } from '@agenthub/shared'
 
 type ToolResult = {
   content: Array<{ type: string; text?: string }>
@@ -28,14 +28,14 @@ async function connectClient(username = 'localdev') {
   return { client: client!, registry }
 }
 
-describe('MCP get_agent / get_skill (direct reads, no forking)', () => {
+describe('MCP get_persona_record / get_skill (direct reads, no forking)', () => {
   it('returns a public agent directly under its creator username', async () => {
     const { client, registry } = await connectClient()
-    const source = (await registry.listAgents({})).find((a) => a.slug === 'research-assistant')!
+    const source = (await registry.listPersonas({})).find((a) => a.slug === 'research-assistant')!
 
     const got = resultJson(await client.callTool({
-      name: 'get_agent', arguments: { username: 'alice', slug: 'research-assistant' },
-    }) as ToolResult) as Agent
+      name: 'get_persona_record', arguments: { username: 'alice', slug: 'research-assistant' },
+    }) as ToolResult) as PersonaRecord
     expect(got.id).toBe(source.id)
     expect(got.username).toBe('alice')
     expect(got.persona?.name).toBe('Rachel')
@@ -49,8 +49,8 @@ describe('MCP get_agent / get_skill (direct reads, no forking)', () => {
   it('reads items created by any username (no private/public distinction)', async () => {
     const { client } = await connectClient('someone-else')
     const got = resultJson(await client.callTool({
-      name: 'get_agent', arguments: { username: 'localdev', slug: 'local-assistant' },
-    }) as ToolResult) as Agent
+      name: 'get_persona_record', arguments: { username: 'localdev', slug: 'local-assistant' },
+    }) as ToolResult) as PersonaRecord
     expect(got.slug).toBe('local-assistant')
     expect(got.username).toBe('localdev')
   })
@@ -83,34 +83,34 @@ describe('MCP update/delete (audit-logged, no ownership gate)', () => {
   it('updates an agent and bumps its revision, audit-logged under the caller', async () => {
     const { client, registry } = await connectClient()
     const created = resultJson(await client.callTool({
-      name: 'create_agent', arguments: { name: 'Updatable', description: 'before' },
-    }) as ToolResult) as Agent
+      name: 'create_persona', arguments: { name: 'Updatable', description: 'before' },
+    }) as ToolResult) as PersonaRecord
     expect(created.revision).toBe(1)
     expect(created.username).toBe('localdev')
 
     const updated = resultJson(await client.callTool({
-      name: 'update_agent',
-      arguments: { agentId: created.id, description: 'after', persona: { name: 'Updatable', audience: { primary: 'PMs' } } },
-    }) as ToolResult) as Agent
+      name: 'update_persona',
+      arguments: { personaId: created.id, description: 'after', persona: { name: 'Updatable', audience: { primary: 'PMs' } } },
+    }) as ToolResult) as PersonaRecord
     expect(updated.revision).toBe(2)
     expect(updated.description).toBe('after')
-    expect((await registry.listAgentRevisions(created.id)).map((r) => r.revision)).toEqual([1, 2])
+    expect((await registry.listPersonaRevisions(created.id)).map((r) => r.revision)).toEqual([1, 2])
 
     const audit = await registry.listAuditEntries({ username: 'localdev' })
-    expect(audit.map((e) => e.action)).toContain('agent.update')
+    expect(audit.map((e) => e.action)).toContain('persona.update')
   })
 
   it('lets any caller update an agent created by someone else (audit-logged)', async () => {
     const { client, registry } = await connectClient('writer-1')
-    const alices = (await registry.listAgents({})).find((a) => a.slug === 'research-assistant')!
+    const alices = (await registry.listPersonas({})).find((a) => a.slug === 'research-assistant')!
     const updated = resultJson(await client.callTool({
-      name: 'update_agent',
-      arguments: { agentId: alices.id, description: 'edited by writer-1' },
-    }) as ToolResult) as Agent
+      name: 'update_persona',
+      arguments: { personaId: alices.id, description: 'edited by writer-1' },
+    }) as ToolResult) as PersonaRecord
     expect(updated.description).toBe('edited by writer-1')
     expect(updated.username).toBe('alice')
     const audit = await registry.listAuditEntries({ username: 'writer-1' })
-    expect(audit.map((e) => e.action)).toEqual(['agent.update'])
+    expect(audit.map((e) => e.action)).toEqual(['persona.update'])
     expect(audit[0]).toMatchObject({ entityId: alices.id, entityUsername: 'alice' })
   })
 
@@ -130,17 +130,17 @@ describe('MCP update/delete (audit-logged, no ownership gate)', () => {
   it('deletes agents and skills via MCP, audit-logged', async () => {
     const { client, registry } = await connectClient()
     const agent = resultJson(await client.callTool({
-      name: 'create_agent', arguments: { name: 'Deletable', description: 'x' },
-    }) as ToolResult) as Agent
+      name: 'create_persona', arguments: { name: 'Deletable', description: 'x' },
+    }) as ToolResult) as PersonaRecord
     const skill = resultJson(await client.callTool({
       name: 'create_skill', arguments: { name: 'Deletable Skill', description: 'x' },
     }) as ToolResult) as Skill
 
     const delAgent = resultJson(await client.callTool({
-      name: 'delete_agent', arguments: { agentId: agent.id },
+      name: 'delete_persona', arguments: { personaId: agent.id },
     }) as ToolResult) as { deleted: boolean }
     expect(delAgent.deleted).toBe(true)
-    expect(await registry.getAgentById(agent.id)).toBeUndefined()
+    expect(await registry.getPersonaById(agent.id)).toBeUndefined()
 
     const delSkill = resultJson(await client.callTool({
       name: 'delete_skill', arguments: { skillId: skill.id },
@@ -149,7 +149,7 @@ describe('MCP update/delete (audit-logged, no ownership gate)', () => {
     expect(await registry.getSkillById(skill.id)).toBeUndefined()
 
     const audit = (await registry.listAuditEntries({ username: 'localdev' })).map((e) => e.action)
-    expect(audit).toContain('agent.delete')
+    expect(audit).toContain('persona.delete')
     expect(audit).toContain('skill.delete')
   })
 })

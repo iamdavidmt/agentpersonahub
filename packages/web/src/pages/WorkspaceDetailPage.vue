@@ -5,14 +5,14 @@ import { api, setWorkspaceId } from '@/api/client.js'
 import PersonaCard from '@/components/PersonaCard.vue'
 import SkillCard from '@/components/SkillCard.vue'
 import type {
-  Agent,
+  PersonaRecord,
   Skill,
   Workspace,
 } from '@agenthub/shared'
 
 interface Overview {
   workspace: Workspace
-  agents: Agent[]
+  agents: PersonaRecord[]
   skills: Skill[]
   counts: { agents: number; skills: number }
 }

@@ -17,10 +17,10 @@ import {
 } from '@/lib/persona.js'
 import {
   exportPersonaBundle,
-  personaExportSourceFromAgent,
-  resolveAgentPersona,
+  personaExportSourceFromRecord,
+  resolvePersonaFromRecord,
   zipPersonaBundle,
-  type Agent,
+  type Persona,
   type PersonaExportFormat,
   type RequiredSkillRef,
   type Workspace,
@@ -29,7 +29,7 @@ import {
 const route = useRoute()
 const router = useRouter()
 
-const agent = ref<Agent | null>(null)
+const agent = ref<PersonaRecord | null>(null)
 const revisions = ref<Array<{ revision: number; createdAt?: string; username?: string }>>([])
 const error = ref('')
 const view = ref<'profile' | 'source'>(route.query['view'] === 'source' ? 'source' : 'profile')
@@ -45,7 +45,7 @@ const revisionRefParam = computed(() => {
   return typeof raw === 'string' && raw !== '' ? raw : undefined
 })
 const revisionBasePath = computed(
-  () => `/${String(route.params['username'] ?? agent.value?.username ?? '')}/${String(route.params['agentSlug'] ?? agent.value?.slug ?? '')}`,
+  () => `/${String(route.params['username'] ?? agent.value?.username ?? '')}/${String(route.params['personaSlug'] ?? agent.value?.slug ?? '')}`,
 )
 function revisionPath(ref: string | number): string {
   return `${revisionBasePath.value}/${ref}`
@@ -96,7 +96,7 @@ async function cloneToWorkspace(): Promise<void> {
   cloneError.value = ''
   try {
     setWorkspaceId(cloneWorkspaceId.value)
-    const cloned = await api.post<Agent>(`/agents/${agent.value.id}/clone`, {
+    const cloned = await api.post<PersonaRecord>(`/personas/${agent.value.id}/clone`, {
       workspaceId: cloneWorkspaceId.value,
       ...(cloneName.value.trim() ? { name: cloneName.value.trim() } : {}),
     })
@@ -111,7 +111,7 @@ async function cloneToWorkspace(): Promise<void> {
 const editPath = computed(() => `/${agent.value?.username}/${agent.value?.slug}/edit`)
 
 const resolvedPersona = computed(() =>
-  agent.value ? resolveAgentPersona(agent.value) : undefined,
+  agent.value ? resolvePersonaFromRecord(agent.value) : undefined,
 )
 const extraAttributes = computed(() =>
   agent.value ? extraAgentAttributes(agent.value) : [],
@@ -147,11 +147,11 @@ const INSTALL_OPTIONS: Array<{ kind: McpInstallHarness; label: string; hint: str
   { kind: 'opencode', label: 'OpenCode via MCP', hint: 'opencode.jsonc mcp.servers — dynamic access' },
   { kind: 'kilo', label: 'Kilo Code via MCP', hint: 'kilo.jsonc mcp — dynamic access' },
   { kind: 'openclaw', label: 'OpenClaw via MCP', hint: 'openclaw.json mcp.servers — dynamic access' },
-  { kind: 'generic', label: 'Any MCP client', hint: 'Generic mcpServers config + get_agent flow' },
+  { kind: 'generic', label: 'Any MCP client', hint: 'Generic mcpServers config + get_persona_record flow' },
 ]
 
 const exportSource = computed(() =>
-  agent.value ? personaExportSourceFromAgent(agent.value) : null,
+  agent.value ? personaExportSourceFromRecord(agent.value) : null,
 )
 const bundle = computed(() =>
   exportSource.value ? exportPersonaBundle(exportSource.value, 'universal') : null,
@@ -238,10 +238,10 @@ function setupObserver(): void {
 
 async function loadAgent(): Promise<void> {
   const username = String(route.params['username'])
-  const slug = String(route.params['agentSlug'])
+  const slug = String(route.params['personaSlug'])
   const ref = revisionRefParam.value
   try {
-    const loaded = await api.get<Agent>(ref ? `/agents/${username}/${slug}/${ref}` : `/agents/${username}/${slug}`)
+    const loaded = await api.get<PersonaRecord>(ref ? `/personas/${username}/${slug}/${ref}` : `/personas/${username}/${slug}`)
     if (!loaded || typeof loaded !== 'object' || !loaded.id || !loaded.name) {
       throw new Error('Malformed persona response.')
     }
@@ -249,7 +249,7 @@ async function loadAgent(): Promise<void> {
     error.value = ''
     revisions.value = []
     try {
-      const list = await api.get<unknown>(`/agents/${agent.value.id}/revisions`)
+      const list = await api.get<unknown>(`/personas/${agent.value.id}/revisions`)
       if (Array.isArray(list)) revisions.value = list as typeof revisions.value
     } catch {
       // Revision history unavailable: the picker falls back to the viewed revision.
@@ -270,7 +270,7 @@ onMounted(() => {
 // Same component instance serves every revision URL: reload when the
 // username/slug/revision segment changes (e.g. picker navigation).
 watch(
-  () => [route.params['username'], route.params['agentSlug'], route.params['revisionRef']],
+  () => [route.params['username'], route.params['personaSlug'], route.params['revisionRef']],
   () => { void loadAgent() },
 )
 
@@ -290,7 +290,7 @@ async function remove(): Promise<void> {
     return
   }
   try {
-    await api.delete(`/agents/${agent.value.id}`)
+    await api.delete(`/personas/${agent.value.id}`)
     await router.push('/personas?filter=mine')
   } catch {
     error.value = 'Could not delete this persona.'

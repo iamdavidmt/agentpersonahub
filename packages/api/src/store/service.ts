@@ -1,23 +1,23 @@
 import type {
-  Agent,
+  PersonaRecord,
   Skill,
 } from '@agenthub/shared'
 import {
-  AGENT_CONTENT_FIELDS,
+  PERSONA_CONTENT_FIELDS,
   SKILL_CONTENT_FIELDS,
   canonicalPersona,
   canonicalRequiredSkills,
   definedPatch,
   fieldsChanged,
-  type AgentListFilter,
-  type CreateAgentInput,
+  type PersonaListFilter,
+  type CreatePersonaInput,
   type CreateSkillInput,
   type SkillListFilter,
 } from './registry.js'
 import { canonicalSkillFiles } from '@agenthub/shared'
 
 /**
- * Shared agent/skill service layer.
+ * Shared persona/skill service layer.
  *
  * The pure business rules — record construction, patch application with
  * canonicalisation, revision-bump decisions, and list filtering — live here
@@ -30,14 +30,14 @@ import { canonicalSkillFiles } from '@agenthub/shared'
 
 // ─── Construction ────────────────────────────────────────────────────────────
 
-export function buildCreatedAgent(
+export function buildCreatedPersona(
   username: string,
-  input: CreateAgentInput,
+  input: CreatePersonaInput,
   slug: string,
   id: string,
   ts: string,
   scopeFields: { scope?: 'global' | 'workspace'; workspaceId?: string } = { scope: 'global' },
-): Agent {
+): PersonaRecord {
   const canonicalSkills = input.skills !== undefined
     ? canonicalRequiredSkills(input.skills)
     : undefined
@@ -96,17 +96,17 @@ export function buildCreatedSkill(
 
 // ─── Patch application (canonicalisation + revision decision) ────────────────
 
-export interface AgentPatchResult {
-  updated: Agent
+export interface PersonaPatchResult {
+  updated: PersonaRecord
   changed: boolean
 }
 
-export function applyAgentPatch(
-  current: Agent,
-  patch: Partial<CreateAgentInput>,
+export function applyPersonaPatch(
+  current: PersonaRecord,
+  patch: Partial<CreatePersonaInput>,
   resolvedSlug: string | undefined,
   ts: string,
-): AgentPatchResult {
+): PersonaPatchResult {
   if (patch.persona !== undefined) {
     canonicalPersona(patch.persona, patch.name ?? current.name)
   }
@@ -114,9 +114,9 @@ export function applyAgentPatch(
     ? canonicalRequiredSkills(patch.skills)
     : undefined
 
-  const updated: Agent = {
+  const updated: PersonaRecord = {
     ...current,
-    ...(definedPatch(patch) as Partial<Agent>),
+    ...(definedPatch(patch) as Partial<PersonaRecord>),
     id: current.id,
     username: current.username,
     slug: resolvedSlug ?? current.slug,
@@ -133,13 +133,13 @@ export function applyAgentPatch(
     if (canonicalSkills) updated.skills = canonicalSkills
     else delete updated.skills
     // Drop any legacy tier fields carried over from the stored record.
-    const legacy = updated as Agent & { requiredSkills?: unknown; recommendedSkills?: unknown; optionalSkills?: unknown }
+    const legacy = updated as PersonaRecord & { requiredSkills?: unknown; recommendedSkills?: unknown; optionalSkills?: unknown }
     delete legacy.requiredSkills
     delete legacy.recommendedSkills
     delete legacy.optionalSkills
   }
 
-  const changed = fieldsChanged(current, updated, AGENT_CONTENT_FIELDS)
+  const changed = fieldsChanged(current, updated, PERSONA_CONTENT_FIELDS)
   if (changed) {
     updated.revision = (current.revision ?? 0) + 1
   } else if (current.revision !== undefined) {
@@ -243,7 +243,7 @@ function scopeFilter<T extends { scope?: string; workspaceId?: string }>(
 // ─── List filtering ──────────────────────────────────────────────────────────
 // `username` in a filter selects a creator's items.
 
-export function filterAgents(agents: Agent[], filter: AgentListFilter): Agent[] {
+export function filterPersonas(agents: PersonaRecord[], filter: PersonaListFilter): PersonaRecord[] {
   let out = scopeFilter(agents, filter)
   if (filter.username) out = out.filter((a) => a.username === filter.username)
   if (filter.tag) out = out.filter((a) => a.tags.includes(filter.tag!))

@@ -48,8 +48,8 @@ function heading(lines: string[], title: string): void {
 }
 
 // ─── OpenCode ────────────────────────────────────────────────────────────────
-// Official convention (https://opencode.ai/docs/agents/): a Markdown file at
-// ~/.config/opencode/agents/<name>.md (global) or .opencode/agents/<name>.md
+// Official convention (https://opencode.ai/docs/personas/): a Markdown file at
+// ~/.config/opencode/personas/<name>.md (global) or .opencode/personas/<name>.md
 // (project). Frontmatter `description` explains the agent to the model that
 // chooses subagents. The Markdown body becomes the system prompt.
 // We deliberately set ONLY `description`: no model, mode, tools or
@@ -85,13 +85,13 @@ function singleMarkdownFileAdapter(opts: {
 export const opencodeAdapter: PersonaAdapter = singleMarkdownFileAdapter({
   id: 'opencode',
   title: 'OpenCode',
-  compatibility: 'OpenCode Markdown agents (.opencode/agents/<name>.md); model, mode and permissions are left to your OpenCode configuration.',
+  compatibility: 'OpenCode Markdown agents (.opencode/personas/<name>.md); model, mode and permissions are left to your OpenCode configuration.',
   dir: 'adapters/opencode',
 })
 
 // ─── Kilo Code ───────────────────────────────────────────────────────────────
 // Official convention (Kilo custom-modes docs): agent Markdown files in
-// .kilo/agents/ or .kilo/agent/ (project; legacy .kilocode/agents/ also read)
+// .kilo/personas/ or .kilo/agent/ (project; legacy .kilocode/personas/ also read)
 // or ~/.config/kilo/agent/ (global). The filename (minus .md) is the agent
 // name; `description` is shown in the picker and used for delegation; the
 // Markdown body is the system prompt. Like OpenCode we set ONLY description:

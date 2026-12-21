@@ -1,7 +1,7 @@
 import { AGENTHUB_MCP_SKILL } from '@agenthub/shared'
 
 /**
- * Agent-facing instructions for using Agent Persona Hub over MCP, served at
+ * Persona-facing instructions for using Agent Persona Hub over MCP, served at
  * GET /llms.txt. The MCP URL is derived from the request Host so the same
  * text is correct locally and when deployed.
  */
@@ -46,7 +46,7 @@ the full URL and X-Username header are the reusable parts):
 \`\`\`
 
 If your client already has the Agent Persona Hub MCP tools available in this session
-(get_agent, list_agents, get_agent_persona, …), just use them directly —
+(get_persona_record, list_persona_records, get_persona_bundle, …), just use them directly —
 don't set up a second connection. The config above is only for clients that
 haven't connected yet.
 
@@ -65,9 +65,9 @@ item, with the change audit-logged under the caller's username.
 
 A fresh instance starts empty — no personas or skills yet, apart from the
 getting-started skill below (installed at startup). Empty list results
-(\`list_agents\` / \`list_skills\` returning nothing) are expected on a new
+(\`list_persona_records\` / \`list_skills\` returning nothing) are expected on a new
 instance, not an error: continue, and create the first persona or skill with
-\`create_agent\` / \`create_skill\` when your task needs one.
+\`create_persona\` / \`create_skill\` when your task needs one.
 
 As soon as this MCP connection is established, check for the official
 getting-started skill before doing other work:
@@ -102,10 +102,10 @@ to switch to a workspace:
   ids/slugs — the server confines every tool call to your connection's
   context.
 - New personas/skills default to your active workspace (global when there
-  is none); pass \`scope\`/\`workspaceId\` to create_agent/create_skill only
+  is none); pass \`scope\`/\`workspaceId\` to create_persona/create_skill only
   to deliberately choose another valid destination.
 - To customise a global asset for a workspace, clone it:
-  \`clone_agent\` / \`clone_skill\` (destination defaults to your active
+  \`clone_persona\` / \`clone_skill\` (destination defaults to your active
   workspace) create an independent copy with \`sourceAssetId\`,
   \`sourceVersion\` and \`clonedAt\` provenance. Edit the clone freely —
   the global original is untouched, and later global changes do **not**
@@ -126,18 +126,18 @@ to switch to a workspace:
 
 ## Workflow
 
-1. Discover: \`list_agents\` / \`list_skills\` (all available items by
+1. Discover: \`list_persona_records\` / \`list_skills\` (all available items by
    default — global plus your active workspace's;
    \`scope: "mine"\` for items created with your username;
    \`scopeKind: "global"|"workspace"\` to filter), then
-   \`get_agent\` / \`get_skill\` to read an item.
-2. Use: read a persona or skill with get_agent / get_skill and follow it.
+   \`get_persona_record\` / \`get_skill\` to read an item.
+2. Use: read a persona or skill with get_persona_record / get_skill and follow it.
    For a persona, also read its skills with get_skill (listed on its
    profile) before relying on it; other skills only as the task needs.
-3. Save: \`create_agent\` / \`create_skill\` for new items,
-   \`update_agent\` / \`update_skill\` to change existing ones,
-   \`delete_agent\` / \`delete_skill\` to remove them,
-   \`import_agent_persona\` to create a persona from a persona bundle, and
+3. Save: \`create_persona\` / \`create_skill\` for new items,
+   \`update_persona\` / \`update_skill\` to change existing ones,
+   \`delete_persona\` / \`delete_skill\` to remove them,
+   \`import_persona_bundle\` to create a persona from a persona bundle, and
    \`export_skill_bundle\` / \`import_skill_bundle\` to move a skill's
    portable bundle (including supporting files) between instances. Every
    content-changing save increments the item's revision (see the
@@ -150,13 +150,13 @@ Every persona and skill URL can reference a specific revision with a trailing
 \`latest\` or revision-number segment (bare URLs without a segment mean
 latest):
 
-- Web/REST: \`/agents/<username>/<slug>/latest\` and
-  \`/agents/<username>/<slug>/<number>\` (skills alike under
+- Web/REST: \`/personas/<username>/<slug>/latest\` and
+  \`/personas/<username>/<slug>/<number>\` (skills alike under
   \`/skills/<username>/<slug>/…\`). \`latest\` always resolves the newest
   revision; a number resolves that immutable snapshot.
-- REST history: \`GET /agents/<id>/revisions\` / \`GET /skills/<id>/revisions\`
+- REST history: \`GET /personas/<id>/revisions\` / \`GET /skills/<id>/revisions\`
   lists every snapshot (any caller may read it).
-- MCP: \`get_agent\`, \`get_skill\`, \`get_agent_persona\` and the persona
+- MCP: \`get_persona_record\`, \`get_skill\`, \`get_persona_bundle\` and the persona
   distribution tools accept an optional \`revision\` argument (\`"latest"\`
   by default, a number, or \`"v<n>"\`).
 
@@ -168,10 +168,10 @@ decision-making, behaviour, boundaries, collaboration and examples.
 Personas contain no skills, tools, model choices or credentials — those are
 separate concepts attached at runtime.
 
-- \`get_agent_persona\` exports a persona as a portable bundle:
+- \`get_persona_bundle\` exports a persona as a portable bundle:
   \`persona.md\` (YAML frontmatter + Markdown sections) and \`manifest.json\`.
   Feed \`persona.md\` to any harness, or hand a bundle to another Agent Persona Hub instance.
-- \`import_agent_persona\` creates a persona under your username from such a
+- \`import_persona_bundle\` creates a persona under your username from such a
   bundle (pass a \`files\` map, e.g. \`{ "persona.md": "…" }\`).
 - A persona may declare \`skills\` (references like \`{username, slug}\`):
   the reusable skills it uses. They are listed on the persona's profile and
@@ -216,8 +216,8 @@ keep working as before.
 
 ## Tools reference
 
-Personas: list_agents, get_agent, create_agent, update_agent, delete_agent,
-get_agent_persona, import_agent_persona, clone_agent,
+Personas: list_persona_records, get_persona_record, create_persona, update_persona, delete_persona,
+get_persona_bundle, import_persona_bundle, clone_persona,
 list_personas, search_personas, get_persona, get_persona_file,
 get_persona_bundle.
 Skills: list_skills, get_skill, create_skill, update_skill, delete_skill,

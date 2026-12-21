@@ -1,22 +1,22 @@
 // DynamoDB key helpers for the single-table design.
 //
 // Table: agenthub
-// PK / SK — primary key (partitioned by creator username for agents/skills)
+// PK / SK — primary key (partitioned by creator username for personas/skills)
 // GSI1PK / GSI1SK — lookup by entity id
 // GSI2PK / GSI2SK — slug-based URL lookups (creator-username/slug)
 
 export const keys = {
   agent: {
     pk: (username: string) => `CREATOR#${username}`,
-    sk: (agentId: string) => `AGENT#${agentId}`,
-    gsi1pk: (agentId: string) => `AGENT#${agentId}`,
+    sk: (personaId: string) => `AGENT#${personaId}`,
+    gsi1pk: (personaId: string) => `AGENT#${personaId}`,
     gsi1sk: () => '#META',
     gsi2pk: (username: string) => `AGENT_SLUG#${username}`,
     gsi2sk: (slug: string) => slug,
   },
 
   agentRevision: {
-    pk: (agentId: string) => `AGENT#${agentId}`,
+    pk: (personaId: string) => `AGENT#${personaId}`,
     sk: (revision: number) => `REVISION#${revision}`,
   },
 

@@ -5,7 +5,7 @@
 :8080 {
 	# Browser REST calls use the /api prefix (the web bundle is built with
 	# VITE_API_URL=/api). Strip it because the API mounts its routes at the
-	# root (/agents, /skills, /audit, ...), which would otherwise collide
+	# root (/personas, /skills, /audit, ...), which would otherwise collide
 	# with the SPA's own routes (/skills, /audit, /:username, ...).
 	@api path /api /api/*
 	handle @api {

@@ -61,7 +61,7 @@ describe('Workspaces — MCP tools', () => {
     const names = tools.map((t) => t.name)
     for (const name of [
       'get_active_workspace', 'select_workspace', 'list_workspaces', 'get_workspace', 'create_workspace', 'update_workspace',
-      'delete_workspace', 'get_workspace_context', 'clone_agent', 'clone_skill',
+      'delete_workspace', 'get_workspace_context', 'clone_persona', 'clone_skill',
     ]) {
       expect(names).toContain(name)
     }
@@ -287,12 +287,12 @@ describe('Workspaces — MCP tools', () => {
 
   it('clones a global persona into the active workspace', async () => {
     const { registry, acme } = await setup()
-    const globalAgent = await registry.createAgent('alice', {
+    const globalAgent = await registry.createPersona('alice', {
       name: 'Researcher', description: 'global persona',
     })
     const client = await connect(registry, acme.id)
     const cloned = resultJson(await client.callTool({
-      name: 'clone_agent', arguments: { agentId: globalAgent.id },
+      name: 'clone_persona', arguments: { personaId: globalAgent.id },
     }) as ToolResult) as { scope: string; workspaceId: string; sourceAssetId: string; sourceVersion?: number }
     expect(cloned.scope).toBe('workspace')
     expect(cloned.workspaceId).toBe(acme.id)

@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createLocalServer, type LocalServer } from '../../src/local.js'
 import { createSeededRegistry } from '../../src/store/registry.js'
-import type { Agent } from '@agenthub/shared'
+import type { PersonaRecord } from '@agenthub/shared'
 
 type ToolResult = {
   content: Array<{ type: string; text?: string }>
@@ -30,19 +30,19 @@ describe('MCP over Streamable HTTP', () => {
     await client.connect(transport)
 
     const { tools } = await client.listTools()
-    expect(tools.map((t) => t.name)).toContain('create_agent')
+    expect(tools.map((t) => t.name)).toContain('create_persona')
 
     const result = await client.callTool({
-      name: 'create_agent',
+      name: 'create_persona',
       arguments: { name: 'Over HTTP', description: 'made via MCP HTTP' },
     }) as ToolResult
     const text = result.content.find((c) => c.type === 'text')?.text
-    const agent = JSON.parse(text ?? '{}') as Agent
+    const agent = JSON.parse(text ?? '{}') as PersonaRecord
     expect(agent.name).toBe('Over HTTP')
 
     // Same store: the REST API sees the MCP-created agent
-    const res = await fetch(`${server.url}/agents?scope=mine`)
-    const mine = await res.json() as Agent[]
+    const res = await fetch(`${server.url}/personas?scope=mine`)
+    const mine = await res.json() as PersonaRecord[]
     expect(mine.map((a) => a.name)).toContain('Over HTTP')
 
     await client.close()

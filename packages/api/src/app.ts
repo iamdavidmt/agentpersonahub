@@ -3,7 +3,7 @@ import { cors } from 'hono/cors'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createAgentRoutes } from './handlers/agents.js'
+import { createPersonaRoutes } from './handlers/personas.js'
 import { createSkillRoutes } from './handlers/skills.js'
 import { createWorkspaceRoutes } from './handlers/workspaces.js'
 import { createAuditRoutes } from './handlers/audit.js'
@@ -62,7 +62,7 @@ export function createApp(deps: AppDeps = {}): Hono {
       endpoints: {
         health: '/health',
         version: '/version',
-        agents: '/agents',
+        agents: '/personas',
         skills: '/skills',
         workspaces: '/workspaces',
         audit: '/audit',
@@ -79,7 +79,7 @@ export function createApp(deps: AppDeps = {}): Hono {
     return c.json(info)
   })
 
-  // Agent-readable MCP instructions (derived MCP URL from the Host header)
+  // Persona-readable MCP instructions (derived MCP URL from the Host header)
   api.get('/llms.txt', (c) => {
     const { origin } = new URL(c.req.url)
     return c.text(llmsText(origin), 200, {
@@ -87,7 +87,7 @@ export function createApp(deps: AppDeps = {}): Hono {
     })
   })
 
-  api.route('/agents', createAgentRoutes(registry))
+  api.route('/personas', createPersonaRoutes(registry))
   api.route('/skills', createSkillRoutes(registry))
   api.route('/workspaces', createWorkspaceRoutes(registry))
   api.route('/audit', createAuditRoutes(registry))

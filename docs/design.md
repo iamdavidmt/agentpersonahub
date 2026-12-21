@@ -30,7 +30,7 @@ consumer app; hierarchy comes from fill/weight/rules, not from varying radii.
 
 ## Type
 
-- **Display — Space Grotesk** (500/600/700): wordmark, page/agent/skill
+- **Display — Space Grotesk** (500/600/700): wordmark, page/persona/skill
   names, headings. A technical grotesque; it belongs on an engineering
   drawing or a spec sheet, which is what a persona is.
 - **Body — system sans stack**: long persona prose stays neutral and fast.
@@ -51,7 +51,7 @@ space and weight instead.
 - **Catalogues (Personas/Skills):** records are **ruled ledger
   rows**, not identical rounded cards: name in display type, description,
   meta at the right, hairline between entries. Reading a registry should
-  feel like reading an index. The old Agents/Explore routes redirect to
+  feel like reading an index. The old Personas/Explore routes redirect to
   Personas/home.
 - **Persona profile:** sections are ruled document sections in the
   existing two-column flow (sticky nav retained); the audience primary

@@ -1,8 +1,8 @@
-import type { LicenceId, AgentCategory, SkillCategory } from '../constants/index.js'
+import type { LicenceId, PersonaCategory, SkillCategory } from '../constants/index.js'
 
 // There are no user accounts in Agent Persona Hub. Callers (people and AI agents)
 // identify themselves with a self-declared `username` string, which is
-// recorded on the agents/skills they create and in the audit log for every
+// recorded on the personas/skills they create and in the audit log for every
 // mutation they make. It confers no permissions by itself.
 
 // ─── Persona ─────────────────────────────────────────────────────────────────
@@ -157,9 +157,9 @@ export interface Persona {
 }
 
 // ─── Required skills ─────────────────────────────────────────────────────────
-// Skills an agent needs in order to work as intended. References only —
+// Skills an persona needs in order to work as intended. References only —
 // skill content lives in the Skill registry and is installed/forked
-// separately (get_skill). Required skills are agent-level, never part of
+// separately (get_skill). Required skills are persona-level, never part of
 // the canonical Persona.
 
 export interface RequiredSkillRef {
@@ -208,9 +208,9 @@ export interface AssetScopeFields {
   clonedAt?: string
 }
 
-// ─── Agent ───────────────────────────────────────────────────────────────────
+// ─── Persona ───────────────────────────────────────────────────────────────────
 
-export interface Agent extends AssetScopeFields {
+export interface PersonaRecord extends AssetScopeFields {
   id: string
   slug: string
   /** Creator username, self-declared by the caller (audit attribution only). */
@@ -224,7 +224,7 @@ export interface Agent extends AssetScopeFields {
   systemInstructions?: string
   useCases?: string[]
   tags: string[]
-  category?: AgentCategory
+  category?: PersonaCategory
   supportedRuntimes?: string[]
   licence?: LicenceId
   /**
@@ -245,8 +245,8 @@ export interface Agent extends AssetScopeFields {
 export type RevisionRef = number | 'latest'
 
 /** Immutable snapshot of an agent taken on every content-changing save. */
-export interface AgentRevision extends AssetScopeFields {
-  agentId: string
+export interface PersonaRevision extends AssetScopeFields {
+  personaId: string
   revision: number
   /** Slug under this revision (renames change the live slug; snapshots keep theirs). */
   slug?: string
@@ -259,7 +259,7 @@ export interface AgentRevision extends AssetScopeFields {
   systemInstructions?: string
   useCases?: string[]
   tags: string[]
-  category?: AgentCategory
+  category?: PersonaCategory
   supportedRuntimes?: string[]
   licence?: LicenceId
   createdAt: string
@@ -294,7 +294,7 @@ export interface Skill extends AssetScopeFields {
   licence?: LicenceId
   /** Supporting documents (references/*, scripts/*). */
   files?: SkillFile[]
-  /** Draft revision number — see Agent.revision. */
+  /** Draft revision number — see Persona.revision. */
   revision?: number
   createdAt: string
   updatedAt: string
@@ -325,10 +325,10 @@ export interface SkillRevision extends AssetScopeFields {
 // did it. This is attribution only — there are no accounts or permissions.
 
 export type AuditAction =
-  | 'agent.create'
-  | 'agent.update'
-  | 'agent.delete'
-  | 'agent.clone'
+  | 'persona.create'
+  | 'persona.update'
+  | 'persona.delete'
+  | 'persona.clone'
   | 'skill.create'
   | 'skill.update'
   | 'skill.delete'
@@ -337,7 +337,7 @@ export type AuditAction =
   | 'workspace.update'
   | 'workspace.delete'
 
-export type AuditEntityType = 'agent' | 'skill' | 'workspace'
+export type AuditEntityType = 'persona' | 'skill' | 'workspace'
 
 export interface AuditLogEntry {
   id: string

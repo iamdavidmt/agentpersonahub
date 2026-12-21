@@ -4,9 +4,9 @@ import {
   PERSONA_SECTION_DEFS,
   normalizePersona,
   renderPersonaMarkdown,
-  resolveAgentPersona,
-  type Agent,
+  resolvePersonaFromRecord,
   type Persona,
+  type PersonaRecord,
   type RequiredSkillRef,
   type Skill,
 } from '@agenthub/shared'
@@ -15,7 +15,7 @@ import { agentSkills, formatRequiredSkillLine, parseRequiredSkillLine, type Agen
 
 const props = withDefaults(defineProps<{
   title: string
-  initialAgent?: Agent | null
+  initialAgent?: PersonaRecord | null
   submitLabel?: string
   onSubmit: (payload: AgentEditorPayload) => Promise<void>
   onSaveSection?: ((sectionId: string, payload: AgentEditorPayload) => Promise<void>) | undefined
@@ -37,8 +37,8 @@ function emptyPersonaForm(): Record<string, Record<string, string>> {
   return out
 }
 
-function initialState(agent: Agent | null | undefined) {
-  const p = agent ? resolveAgentPersona(agent) : undefined
+function initialState(agent: PersonaRecord | null | undefined) {
+  const p = agent ? resolvePersonaFromRecord(agent) : undefined
   const form = {
     name: agent?.name ?? '',
     description: agent?.description ?? '',

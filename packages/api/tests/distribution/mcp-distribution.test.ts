@@ -20,7 +20,7 @@ afterEach(async () => { await client?.close() })
 async function connectClient() {
   const registry: Registry = await createSeededRegistry()
   // A public Rob with searchable expertise/role, updated to its current draft content.
-  const rob = await registry.createAgent('localdev', {
+  const rob = await registry.createPersona('localdev', {
     name: 'Rob',
     description: 'Product advisor for trade-off decisions',
     persona: {
@@ -33,7 +33,7 @@ async function connectClient() {
     category: 'productivity',
     licence: 'MIT',
   })
-  await registry.updateAgent(rob.id, 'localdev', {
+  await registry.updatePersona(rob.id, 'localdev', {
     persona: {
       name: 'Rob',
       role: { title: 'Senior Product Advisor' },

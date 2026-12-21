@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMcpServer } from '../../src/mcp/server.js'
 import { createSeededRegistry } from '../../src/store/registry.js'
-import type { Agent } from '@agenthub/shared'
+import type { PersonaRecord } from '@agenthub/shared'
 
 type ToolResult = {
   content: Array<{ type: string; text?: string }>
@@ -39,29 +39,29 @@ describe('MCP persona tools', () => {
   it('advertises persona export/import tools', async () => {
     const { client } = await connectClient()
     const names = (await client.listTools()).tools.map((t) => t.name)
-    expect(names).toContain('get_agent_persona')
-    expect(names).toContain('import_agent_persona')
+    expect(names).toContain('get_persona_bundle')
+    expect(names).toContain('import_persona_bundle')
   })
 
   it('creates an agent with a structured persona via MCP', async () => {
     const { client, registry } = await connectClient()
     const result = resultJson(await client.callTool({
-      name: 'create_agent',
+      name: 'create_persona',
       arguments: { name: 'Rob', description: 'Advisor', persona: ROB_PERSONA },
-    }) as ToolResult) as Agent
+    }) as ToolResult) as PersonaRecord
     expect(result.persona?.audience?.primary).toBe('PMs')
     expect(result.persona?.expertise?.primary).toEqual(['Product'])
-    expect((await registry.getAgentById(result.id))?.persona?.name).toBe('Rob')
+    expect((await registry.getPersonaById(result.id))?.persona?.name).toBe('Rob')
   })
 
   it('exports a portable bundle via MCP', async () => {
     const { client } = await connectClient()
     const created = resultJson(await client.callTool({
-      name: 'create_agent',
+      name: 'create_persona',
       arguments: { name: 'Rob2', description: 'Advisor', persona: ROB_PERSONA },
-    }) as ToolResult) as Agent
+    }) as ToolResult) as PersonaRecord
     const bundle = resultJson(await client.callTool({
-      name: 'get_agent_persona', arguments: { id: created.id },
+      name: 'get_persona_bundle', arguments: { id: created.id },
     }) as ToolResult) as { files: Record<string, string> }
     expect(bundle.files['persona.md']).toContain('## Audience')
     expect(bundle.files['manifest.json']).toContain('agenthub-persona')
@@ -84,10 +84,10 @@ describe('MCP persona tools', () => {
       '',
     ].join('\n')
     const created = resultJson(await client.callTool({
-      name: 'import_agent_persona', arguments: { files: { 'persona.md': markdown } },
-    }) as ToolResult) as Agent
+      name: 'import_persona_bundle', arguments: { files: { 'persona.md': markdown } },
+    }) as ToolResult) as PersonaRecord
     expect(created.name).toBe('ImportedRob')
     expect(created.persona?.audience?.primary).toBe('Founders')
-    expect((await registry.getAgentById(created.id))?.persona?.audience?.relationship).toBe('mentor')
+    expect((await registry.getPersonaById(created.id))?.persona?.audience?.relationship).toBe('mentor')
   })
 })

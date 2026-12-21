@@ -22,7 +22,7 @@ describe('empty-registry setup (#35)', () => {
     // A missing bootstrap skill is a continue-directly case, not a dead end
     expect(text).toContain('not found')
     expect(text).toContain('continue with these llms.txt instructions directly')
-    expect(text).toContain('create_agent')
+    expect(text).toContain('create_persona')
     // #34: the handle in llms.txt uses the agentpersonahub name
     expect(text).toContain('agentpersonahub')
     expect(text).not.toContain('agenthub')
@@ -53,7 +53,7 @@ describe('empty-registry setup (#35)', () => {
 
   it('local-dev startup seeds only the bootstrap skill on an otherwise empty registry', async () => {
     const registry = await createRegistryForLocalDev({ STORAGE: 'memory' })
-    expect(await registry.listAgents({})).toEqual([])
+    expect(await registry.listPersonas({})).toEqual([])
     const skills = await registry.listSkills({})
     expect(skills.map((s) => `${s.username}/${s.slug}`)).toEqual([
       `${AGENTHUB_MCP_SKILL.username}/${AGENTHUB_MCP_SKILL.slug}`,

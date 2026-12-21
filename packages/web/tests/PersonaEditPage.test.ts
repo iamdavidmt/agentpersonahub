@@ -40,8 +40,8 @@ describe('PersonaEditPage (dedicated persona editor)', () => {
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
-        { path: '/:username/:agentSlug/edit', component: PersonaEditPage },
-        { path: '/:username/:agentSlug', component: { template: '<div>profile</div>' } },
+        { path: '/:username/:personaSlug/edit', component: PersonaEditPage },
+        { path: '/:username/:personaSlug', component: { template: '<div>profile</div>' } },
       ],
     })
     router.push('/localdev/rob/edit')
@@ -72,7 +72,7 @@ describe('PersonaEditPage (dedicated persona editor)', () => {
     await wrapper.find('[data-save-section="audience"]').trigger('click')
     await flushPromises()
     expect(puts).toHaveLength(1)
-    expect(puts[0]!.url).toContain('/agents/agent-1')
+    expect(puts[0]!.url).toContain('/personas/agent-1')
     let body = JSON.parse(puts[0]!.body) as {
       persona?: { audience?: { primary?: string } }
       skills?: Array<{ slug: string; username?: string; name?: string }>
@@ -98,7 +98,7 @@ describe('PersonaEditPage (dedicated persona editor)', () => {
     })))
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/:username/:agentSlug/edit', component: PersonaEditPage }],
+      routes: [{ path: '/:username/:personaSlug/edit', component: PersonaEditPage }],
     })
     router.push('/alice/rob/edit')
     await router.isReady()

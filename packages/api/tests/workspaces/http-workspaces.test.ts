@@ -52,7 +52,7 @@ describe('Workspaces — REST API', () => {
     const smithH = { 'X-Workspace-Id': smith.id }
 
     // Inside Acme: default destination is the workspace.
-    const inAcme = await req('/agents', {
+    const inAcme = await req('/personas', {
       method: 'POST', headers: acmeH,
       body: JSON.stringify({ name: 'Acme Writer', description: 'Acme only' }),
     })
@@ -61,48 +61,48 @@ describe('Workspaces — REST API', () => {
     expect(inAcme.body.workspaceId).toBe(acme.id)
 
     // Outside any workspace: global.
-    const global = await req('/agents', {
+    const global = await req('/personas', {
       method: 'POST', body: JSON.stringify({ name: 'Global Writer', description: 'everywhere' }),
     })
     expect(global.body.scope).toBe('global')
 
     // Explicit destination selector wins over the header default.
-    const deliberate = await req('/agents', {
+    const deliberate = await req('/personas', {
       method: 'POST', headers: acmeH,
       body: JSON.stringify({ name: 'Deliberate Global', description: 'x', scope: 'global' }),
     })
     expect(deliberate.body.scope).toBe('global')
 
     // Listing: global context sees global only; Acme sees global + Acme; Smith sees global only.
-    const listGlobal = await req('/agents')
+    const listGlobal = await req('/personas')
     expect(listGlobal.body.map((a: { name: string }) => a.name).sort())
       .toEqual(['Deliberate Global', 'Global Writer'])
-    const listAcme = await req('/agents', { headers: acmeH })
+    const listAcme = await req('/personas', { headers: acmeH })
     expect(listAcme.body.map((a: { name: string }) => a.name))
       .toEqual(expect.arrayContaining(['Acme Writer', 'Global Writer']))
     expect(listAcme.body.map((a: { name: string }) => a.name)).not.toContain('Smith')
-    const listSmith = await req('/agents', { headers: smithH })
+    const listSmith = await req('/personas', { headers: smithH })
     expect(listSmith.body.map((a: { name: string }) => a.name)).not.toContain('Acme Writer')
 
     // scopeKind filters
-    const onlyGlobal = await req('/agents?scopeKind=global', { headers: acmeH })
+    const onlyGlobal = await req('/personas?scopeKind=global', { headers: acmeH })
     expect(onlyGlobal.body.map((a: { name: string }) => a.name).sort())
       .toEqual(['Deliberate Global', 'Global Writer'])
-    const onlyWs = await req('/agents?scopeKind=workspace', { headers: acmeH })
+    const onlyWs = await req('/personas?scopeKind=workspace', { headers: acmeH })
     expect(onlyWs.body.map((a: { name: string }) => a.name)).toEqual(['Acme Writer'])
 
     // Direct fetch by username/slug hides other-workspace assets.
-    const missing = await req(`/agents/alice/acme-writer`)
+    const missing = await req(`/personas/alice/acme-writer`)
     expect(missing.res.status).toBe(404)
-    const found = await req(`/agents/alice/acme-writer`, { headers: acmeH })
+    const found = await req(`/personas/alice/acme-writer`, { headers: acmeH })
     expect(found.res.status).toBe(200)
     expect(found.body.name).toBe('Acme Writer')
-    const wrongWs = await req(`/agents/alice/acme-writer`, { headers: smithH })
+    const wrongWs = await req(`/personas/alice/acme-writer`, { headers: smithH })
     expect(wrongWs.res.status).toBe(404)
   })
 
   it('validates the active workspace header server-side', async () => {
-    const bad = await req('/agents', {
+    const bad = await req('/personas', {
       method: 'POST', headers: { 'X-Workspace-Id': 'no-such-workspace' },
       body: JSON.stringify({ name: 'X', description: 'x' }),
     })
@@ -114,15 +114,15 @@ describe('Workspaces — REST API', () => {
     const acme = await makeWorkspace('Acme Marketing')
     const smith = await makeWorkspace('Smith Consulting')
 
-    const exact = await req(`/agents?workspaceId=${acme.id}`)
+    const exact = await req(`/personas?workspaceId=${acme.id}`)
     expect(exact.res.status).toBe(400)
     expect(exact.body.code).toBe('INVALID_WORKSPACE')
 
-    const workspaceKind = await req('/agents?scopeKind=workspace')
+    const workspaceKind = await req('/personas?scopeKind=workspace')
     expect(workspaceKind.res.status).toBe(400)
     expect(workspaceKind.body.code).toBe('INVALID_WORKSPACE')
 
-    const mismatch = await req(`/agents?workspaceId=${acme.id}`, {
+    const mismatch = await req(`/personas?workspaceId=${acme.id}`, {
       headers: { 'X-Workspace-Id': smith.id },
     })
     expect(mismatch.res.status).toBe(400)
@@ -131,11 +131,11 @@ describe('Workspaces — REST API', () => {
 
   it('clones global personas and skills into a workspace over REST', async () => {
     const acme = await makeWorkspace('Acme Marketing')
-    const agent = await req('/agents', {
+    const agent = await req('/personas', {
       method: 'POST', body: JSON.stringify({ name: 'SEO Researcher', description: 'global' }),
     })
     expect(agent.res.status).toBe(201)
-    const clone = await req(`/agents/${agent.body.id}/clone`, {
+    const clone = await req(`/personas/${agent.body.id}/clone`, {
       method: 'POST', body: JSON.stringify({ workspaceId: acme.id, name: 'Acme SEO Researcher' }),
     })
     expect(clone.res.status).toBe(201)
@@ -147,12 +147,12 @@ describe('Workspaces — REST API', () => {
     expect(clone.body.id).not.toBe(agent.body.id)
 
     // Editing the clone leaves the global original untouched.
-    const edited = await req(`/agents/${clone.body.id}`, {
+    const edited = await req(`/personas/${clone.body.id}`, {
       method: 'PUT', headers: { 'X-Workspace-Id': acme.id },
       body: JSON.stringify({ description: 'Acme tuned' }),
     })
     expect(edited.res.status).toBe(200)
-    const original = await req(`/agents/${agent.body.id}/revisions`, { headers: { 'X-Workspace-Id': acme.id } })
+    const original = await req(`/personas/${agent.body.id}/revisions`, { headers: { 'X-Workspace-Id': acme.id } })
     expect(original.body).toHaveLength(1)
 
     const skill = await req('/skills', {
@@ -188,7 +188,7 @@ describe('Workspaces — REST API', () => {
 
   it('deletes a workspace only with confirmation and cascade while non-empty', async () => {
     const acme = await makeWorkspace('Acme')
-    await req('/agents', {
+    await req('/personas', {
       method: 'POST', headers: { 'X-Workspace-Id': acme.id },
       body: JSON.stringify({ name: 'Acme Writer', description: 'x' }),
     })
@@ -209,7 +209,7 @@ describe('Workspaces — REST API', () => {
     const after = await req(`/workspaces/${acme.id}`)
     expect(after.res.status).toBe(404)
     // The scoped asset is gone, not promoted to global.
-    const agents = await req('/agents')
+    const agents = await req('/personas')
     expect(agents.body).toEqual([])
   })
 

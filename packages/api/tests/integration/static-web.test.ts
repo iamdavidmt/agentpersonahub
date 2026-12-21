@@ -54,18 +54,18 @@ describe('single-container static web serving (#22)', () => {
 
   it('serves the REST API under /api, including mutations', async () => {
     const app = await staticApp()
-    const list = await app.request('/api/agents')
+    const list = await app.request('/api/personas')
     expect(list.status).toBe(200)
     const agents = await list.json() as Array<{ name: string }>
     expect(agents.map((a) => a.name)).toContain('Research Assistant')
 
-    const created = await app.request('/api/agents', {
+    const created = await app.request('/api/personas', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Username': 'ada' },
-      body: JSON.stringify({ name: 'Static Mode Agent', description: 'created via /api' }),
+      body: JSON.stringify({ name: 'Static Mode Persona', description: 'created via /api' }),
     })
     expect(created.status).toBe(201)
-    expect(((await created.json()) as { name: string }).name).toBe('Static Mode Agent')
+    expect(((await created.json()) as { name: string }).name).toBe('Static Mode Persona')
   })
 
   it('keeps /api collisions API-shaped instead of falling back to the SPA', async () => {
@@ -109,7 +109,7 @@ describe('single-container static web serving (#22)', () => {
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
       })
       expect(res.status, path).toBe(200)
-      expect(await res.text(), path).toContain('list_agents')
+      expect(await res.text(), path).toContain('list_persona_records')
     }
   })
 
@@ -135,10 +135,10 @@ describe('single-container static web serving (#22)', () => {
     expect(root.status).toBe(200)
     expect(((await root.json()) as { name: string }).name).toBe('Agent Persona Hub API')
 
-    const agents = await app.request('/agents')
+    const agents = await app.request('/personas')
     expect(agents.status).toBe(200)
 
-    const spaRoute = await app.request('/personas')
+    const spaRoute = await app.request('/alice/rob/2')
     expect(spaRoute.status).toBe(404)
   })
 })

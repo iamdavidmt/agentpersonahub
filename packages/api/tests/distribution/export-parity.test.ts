@@ -19,7 +19,7 @@ function resultJson(result: ToolResult): unknown {
 
 async function setup() {
   const registry = await createSeededRegistry()
-  const rob = await registry.createAgent('localdev', {
+  const rob = await registry.createPersona('localdev', {
     name: 'Rob', description: 'Advisor v2 draft',
     persona: { name: 'Rob', audience: { primary: 'PMs' } },
     skills: [
@@ -28,7 +28,7 @@ async function setup() {
     ],
   })
   // Draft moves ahead: skills list changes.
-  await registry.updateAgent(rob.id, 'localdev', {
+  await registry.updatePersona(rob.id, 'localdev', {
     description: 'Advisor v2 draft',
     skills: [
       { username: 'alice', slug: 'code-review' },
@@ -44,7 +44,7 @@ describe('export parity across REST + MCP (185)', () => {
     const app = createApp({ registry })
 
     // REST bundle
-    const restRes = await app.request(`/agents/${rob.id}/persona/export`)
+    const restRes = await app.request(`/personas/${rob.id}/persona/export`)
     const restBundle = await restRes.json() as {
       manifest: {
         slug?: string; name: string; state?: string; revision?: number; latestVersion?: string
@@ -62,7 +62,7 @@ describe('export parity across REST + MCP (185)', () => {
     await client.connect(ct)
     try {
       const viaGetAgentPersona = resultJson(await client.callTool({
-        name: 'get_agent_persona', arguments: { id: rob.id },
+        name: 'get_persona_bundle', arguments: { id: rob.id },
       }) as ToolResult) as typeof restBundle
       const viaBundle = resultJson(await client.callTool({
         name: 'get_persona_bundle', arguments: { id: 'rob' },
@@ -94,7 +94,7 @@ describe('export revision labelling', () => {
   it('labels exports with the current revision only (no published versions exist)', async () => {
     const { registry, rob } = await setup()
     const app = createApp({ registry })
-    const res = await app.request(`/agents/${rob.id}/persona/export?format=markdown`)
+    const res = await app.request(`/personas/${rob.id}/persona/export?format=markdown`)
     const md = await res.text()
     expect(md).toContain('revision: 2')
     expect(md).toContain('Advisor v2 draft')
@@ -102,7 +102,7 @@ describe('export revision labelling', () => {
     expect(md).not.toMatch(/^version:/m)
     expect(md).not.toContain('latest_version:')
 
-    const yamlRes = await app.request(`/agents/${rob.id}/persona/export?format=manifest-yaml`)
+    const yamlRes = await app.request(`/personas/${rob.id}/persona/export?format=manifest-yaml`)
     const yaml = parseManifestYaml(await yamlRes.text())
     expect(yaml.revision).toBe(2)
     expect(yaml).not.toHaveProperty('state')
@@ -110,7 +110,7 @@ describe('export revision labelling', () => {
     expect(yaml).not.toHaveProperty('latest_version')
 
     // A stale ?version= param is ignored: the current revision still exports.
-    const pinned = await (await app.request(`/agents/${rob.id}/persona/export?format=markdown&version=1.0.0`)).text()
+    const pinned = await (await app.request(`/personas/${rob.id}/persona/export?format=markdown&version=1.0.0`)).text()
     expect(pinned).toContain('revision: 2')
     expect(pinned).toContain('Advisor v2 draft')
   })

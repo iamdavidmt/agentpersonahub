@@ -4,17 +4,17 @@ import { useRoute } from 'vue-router'
 import { api } from '@/api/client.js'
 import PersonaCard from '@/components/PersonaCard.vue'
 import SkillCard from '@/components/SkillCard.vue'
-import type { Agent, Skill } from '@agenthub/shared'
+import type { PersonaRecord, Skill } from '@agenthub/shared'
 
 const route = useRoute()
 const username = String(route.params['username'])
-const agents = ref<Agent[]>([])
+const agents = ref<PersonaRecord[]>([])
 const skills = ref<Skill[]>([])
 const error = ref('')
 
 onMounted(async () => {
   try {
-    agents.value = await api.get<Agent[]>(`/agents?username=${encodeURIComponent(username)}`)
+    agents.value = await api.get<PersonaRecord[]>(`/personas?username=${encodeURIComponent(username)}`)
     skills.value = await api.get<Skill[]>(`/skills?username=${encodeURIComponent(username)}`)
   } catch {
     error.value = 'Could not load this creator’s items.'

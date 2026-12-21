@@ -10,8 +10,8 @@ const router = createRouter({
     { path: '/personas', component: PersonasPage },
     { path: '/personas/new', component: PersonaNewPage },
     { path: '/my-personas', component: { template: '<div />' } },
-    { path: '/:username/:agentSlug/edit', component: { template: '<div />' } },
-    { path: '/:username/:agentSlug', component: { template: '<div />' } },
+    { path: '/:username/:personaSlug/edit', component: { template: '<div />' } },
+    { path: '/:username/:personaSlug', component: { template: '<div />' } },
   ],
 })
 
@@ -168,7 +168,7 @@ describe('PersonasPage', () => {
     await flushPromises()
     expect(writeText).toHaveBeenCalledTimes(1)
     const text = String(writeText.mock.calls[0]![0])
-    expect(text).toContain('get_agent')
+    expect(text).toContain('get_persona_record')
     expect(text).toContain('research-assistant')
     expect(text).toContain('/llms.txt')
     expect(text).toContain('/mcp')
@@ -190,7 +190,7 @@ describe('PersonasPage', () => {
     const ocMcpText = String(writeText.mock.calls.at(-1)![0])
     expect(ocMcpText).toContain('opencode mcp add agent-persona-hub --url')
     expect(ocMcpText).toContain('"servers"')
-    expect(ocMcpText).toContain('get_agent')
+    expect(ocMcpText).toContain('get_persona_record')
     expect(ocMcpText).toContain('agentpersonahub/using-agent-persona-hub')
     expect(ocMcpText).not.toContain('agenthub')
 
@@ -199,7 +199,7 @@ describe('PersonasPage', () => {
     await wrapper.find('[data-copy-kind="opencode"]').trigger('click')
     await flushPromises()
     const ocText = String(writeText.mock.calls.at(-1)![0])
-    expect(ocText).toContain('~/.config/opencode/agents/')
+    expect(ocText).toContain('~/.config/opencode/personas/')
     expect(ocText).toContain('adapters/opencode/research-assistant.md')
 
     // Kilo choice copies Kilo install instructions
@@ -297,7 +297,7 @@ describe('PersonasPage', () => {
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
     await row.find('[data-action="confirm-delete"]').trigger('click')
     await flushPromises()
-    expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('/agents/agent-2'))).toBe(true)
+    expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('/personas/agent-2'))).toBe(true)
   })
 
   it('imports a persona from pasted markdown on the Personas page', async () => {
@@ -317,7 +317,7 @@ describe('PersonasPage', () => {
     await wrapper.find('textarea[aria-label="Persona bundle text"]').setValue('---\nname: Imported\n---\n# Imported')
     await wrapper.findAll('button').find((b) => b.text().includes('Import persona') && b.attributes('type') === 'button' && !b.attributes('data-testid'))!.trigger('click')
     await flushPromises()
-    const post = calls.find((c) => c.method === 'POST' && c.url.includes('/agents/import'))
+    const post = calls.find((c) => c.method === 'POST' && c.url.includes('/personas/import'))
     expect(post).toBeTruthy()
     expect(post!.body).toContain('persona.md')
   })

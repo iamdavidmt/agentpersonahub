@@ -34,7 +34,7 @@ function actionLabel(entry: AuditLogEntry): string {
 function itemPath(entry: AuditLogEntry): string | undefined {
   if (!entry.entityUsername || !entry.entitySlug) return undefined
   if (entry.entityType === 'skill') return `/skills/${entry.entityUsername}/${entry.entitySlug}`
-  if (entry.entityType === 'agent') return `/${entry.entityUsername}/${entry.entitySlug}`
+  if (entry.entityType === 'agent' || entry.entityType === 'persona') return `/${entry.entityUsername}/${entry.entitySlug}`
   return undefined
 }
 
