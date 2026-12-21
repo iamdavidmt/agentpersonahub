@@ -48,10 +48,11 @@ space and weight instead.
 - **Home:** the one memorable element is a *specimen sheet* — a real
   `persona.md` excerpt presented as a printed document with a stamped
   version/licence block. The product's actual artifact is the hero visual.
-- **Catalogues (Agents/Skills/Explore):** records are **ruled ledger
+- **Catalogues (Personas/Skills):** records are **ruled ledger
   rows**, not identical rounded cards: name in display type, description,
   meta at the right, hairline between entries. Reading a registry should
-  feel like reading an index.
+  feel like reading an index. The old Agents/Explore routes redirect to
+  Personas/home.
 - **Persona profile:** sections are ruled document sections in the
   existing two-column flow (sticky nav retained); the audience primary
   block is the single washed highlight.

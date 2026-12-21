@@ -27,12 +27,20 @@ use :3001 instead). When deployed, use your public https host,
 e.g. https://your-public-host/mcp. If you fetched this text through a
 non-localhost host, that host is the right one to put in your config.
 
-Generic MCP client configuration:
+OpenCode v2 MCP configuration (other clients use their own config shape —
+the full URL and X-Username header are the reusable parts):
 
-\`\`\`json
+\`\`\`jsonc
 {
-  "mcpServers": {
-    "agent-persona-hub": { "url": "${mcpUrl}", "headers": { "X-Username": "your-username" } }
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "agent-persona-hub": {
+        "type": "remote",
+        "url": "${mcpUrl}",
+        "headers": { "X-Username": "your-username" }
+      }
+    }
   }
 }
 \`\`\`

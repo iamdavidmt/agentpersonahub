@@ -157,13 +157,14 @@ give you the same published port and paths:
 | Service | URL |
 |---|---|
 | Web UI | http://localhost:8080/ |
-| API (REST) | http://localhost:8080/api/… (e.g. http://localhost:8080/api/agents) |
+| API (REST) | http://localhost:8080/api/… (e.g. `http://localhost:8080/api/agents`, the persona collection's legacy path) |
 | API health | http://localhost:8080/health (also `/api/health`) |
 | **MCP server** | **http://localhost:8080/mcp** (Streamable HTTP; also `/api/mcp`) |
 
 The REST/API paths in the tables below are relative to the API root
-(`/agents`, `/mcp`, …): under Docker prefix them with `/api` (or use the
-root `/mcp`, `/health`, `/llms.txt` aliases both Docker setups also serve). Host dev
+(`/agents` — the legacy path for the persona collection — `/mcp`, …): under
+Docker prefix them with `/api` (or use the root `/mcp`, `/health`,
+`/llms.txt` aliases both Docker setups also serve). Host dev
 (`pnpm dev`, no Caddy/Docker) is unchanged: web UI on
 http://localhost:5173, API/MCP directly on http://localhost:3001
 (e.g. http://localhost:3001/mcp).
@@ -300,29 +301,47 @@ sync back. See [`docs/workspaces.md`](docs/workspaces.md).
 
 ### Example MCP client configuration
 
-Generic (any MCP client that supports remote Streamable HTTP servers):
+For OpenCode v2, add a **remote** server to `opencode.jsonc` (or run
+`opencode mcp add agent-persona-hub --url http://localhost:8080/mcp`):
 
-```json
+```jsonc
 {
-  "mcpServers": {
-    "agent-persona-hub": {
-      "url": "http://localhost:8080/mcp"
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "agent-persona-hub": {
+        "type": "remote",
+        "url": "http://localhost:8080/mcp",
+        "headers": { "X-Username": "your-username" }
+      }
     }
   }
 }
 ```
 
-stdio alternative (storage follows `STORAGE`/`DYNAMODB_ENDPOINT`; with
-neither set each spawned process gets its own empty in-memory registry —
-prefer the HTTP endpoint when the dev server is running, or set
-`DYNAMODB_ENDPOINT=http://localhost:8000` to share the local database):
+Other MCP clients use their own config shape — the full URL and
+`X-Username` header are the reusable parts. `GET /llms.txt` prints a
+client-ready example and the web UI’s Integrate page builds one from any
+reachable host.
 
-```json
+stdio is available for a local source checkout (Node 26+, `pnpm install`),
+not for the published single-container image. Storage follows
+`STORAGE`/`DYNAMODB_ENDPOINT`; with neither set each spawned process gets
+its own empty in-memory registry. Prefer the HTTP endpoint when the dev
+server is running, or set `DYNAMODB_ENDPOINT=http://localhost:8000` to
+share the local database. In OpenCode v2:
+
+```jsonc
 {
-  "mcpServers": {
-    "agent-persona-hub": {
-      "command": "pnpm",
-      "args": ["--filter", "@agenthub/api", "mcp:stdio"]
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "agent-persona-hub": {
+        "type": "local",
+        "command": ["pnpm", "--filter", "@agenthub/api", "mcp:stdio"],
+        "cwd": "/absolute/path/to/agenthub",
+        "environment": { "AGENTPERSONAHUB_USERNAME": "your-username" }
+      }
     }
   }
 }
@@ -415,9 +434,8 @@ a persona without losing structure.
 The Personas page (`/personas`) is the main persona surface: browse all personas,
 switch to **Mine** (`/personas?filter=mine`) to manage personas created with your
 username (edit/export/delete with confirmation, plus **+ New persona** and
-**Import persona**), and use `/personas/new` to create one. My Personas
-(`/my-personas`) still exists for now; it will become a legacy redirect in the
-final cleanup. Persona profiles present
+**Import persona**), and use `/personas/new` to create one. The legacy
+`/my-personas` and `/my-agents` routes redirect to the Personas page. Persona profiles present
 the persona as scannable cards with sticky section navigation, a header with
 avatar/username/revision/licence, an **Edit Persona** editor page (per-section
 save), and a **Source** tab showing the actual `persona.md`/`manifest.json`.
