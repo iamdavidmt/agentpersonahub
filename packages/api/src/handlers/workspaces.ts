@@ -38,7 +38,7 @@ export function createWorkspaceRoutes(registry: Registry): Hono {
       const overview = await registry.getWorkspaceOverview(ws.id)
       return {
         ...visibleWorkspace(ws, active),
-        agentCount: overview?.counts.agents ?? 0,
+        personaCount: overview?.counts.agents ?? 0,
         skillCount: overview?.counts.skills ?? 0,
       }
     }))

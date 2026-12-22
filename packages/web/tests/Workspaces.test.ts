@@ -34,7 +34,7 @@ const WORKSPACES = [
     id: 'ws-acme', name: 'Acme Marketing', description: 'Marketing for Acme',
     instructions: 'Use British English.', username: 'alice',
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
-    agentCount: 1, skillCount: 0,
+    personaCount: 1, skillCount: 0,
   },
 ]
 
@@ -99,7 +99,7 @@ describe('WorkspacesPage', () => {
     const calls = stubFetch((url, opts) => {
       if (url.includes('/workspaces') && opts?.method === 'POST') {
         const body = JSON.parse(opts.body ?? '{}') as { name?: string; description?: string; instructions?: string }
-        const created = { id: 'ws-new', name: body.name ?? 'New', description: body.description, instructions: body.instructions, username: 'alice', createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z', agentCount: 0, skillCount: 0 }
+        const created = { id: 'ws-new', name: body.name ?? 'New', description: body.description, instructions: body.instructions, username: 'alice', createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z', personaCount: 0, skillCount: 0 }
         workspaces = [...workspaces, created]
         return created
       }
@@ -220,7 +220,7 @@ describe('workspace selector and create destination', () => {
     const calls = stubFetch((url, opts) => {
       if (url.includes('/workspaces')) return WORKSPACES
       if (url.includes('/skills')) return []
-      if (url.includes('/agents') && opts?.method === 'POST') return { id: 'a9' }
+      if (url.includes('/personas') && opts?.method === 'POST') return { id: 'a9' }
       return []
     })
     const wrapper = await mountPage('/personas/new', PersonaNewPage)
@@ -234,7 +234,7 @@ describe('workspace selector and create destination', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     await flushPromises()
-    const post = calls.find((c) => c.url.includes('/agents') && c.method === 'POST')
+    const post = calls.find((c) => c.url.includes('/personas') && c.method === 'POST')
     expect(post?.body).toContain('"workspaceId":"ws-acme"')
     expect(post?.headers?.['X-Workspace-Id']).toBe('ws-acme')
   })

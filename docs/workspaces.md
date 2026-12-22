@@ -13,7 +13,7 @@ persistence, Hono REST, MCP server with a per-connection username):
 1. **Shared types** (`@agenthub/shared`): `Workspace`,
    `AssetScope` (`'global' | 'workspace'`), clone provenance
    (`sourceAssetId`, `sourceVersion`, `clonedAt`) on the asset types
-   (`Agent` = persona, `Skill`), and the new audit actions.
+   (`Persona` = persona, `Skill`), and the new audit actions.
 2. **Registry**: workspace CRUD + safe deletion, scope-aware
    list/get/create/update/delete for personas and skills, and cloning
    (deep copy, new id, revision 1, provenance, independent history).
@@ -25,12 +25,12 @@ persistence, Hono REST, MCP server with a per-connection username):
 4. **REST**: `X-Workspace-Id` header establishes the active workspace server-side
    (validated to exist); `/workspaces` CRUD, context endpoints,
    `?scopeKind=global|workspace|available` listing filters, and
-   `POST /agents/:id/clone` / `POST /skills/:id/clone`.
+   `POST /personas/:id/clone` / `POST /skills/:id/clone`.
 5. **MCP**: workspace context is part of the connection (`X-Workspace-Id`
    header / `AGENTPERSONAHUB_WORKSPACE_ID` env), plus `get_active_workspace`,
    `select_workspace` (validate and switch context), `list_workspaces`,
    `get_workspace`, workspace CRUD, `get_workspace_context`,
-   and `clone_agent` / `clone_skill` tools. A connection
+   and `clone_persona` / `clone_skill` tools. A connection
    in workspace A cannot read workspace B assets, even by id.
 6. **Web UI**: workspace selector in the nav, a Workspaces section
    (overview, instructions, settings), scope labels and filters
@@ -99,7 +99,7 @@ HTTP) and DynamoDB-fake tests.
 
 ## Cloning
 
-`clone_agent` / `clone_skill` (REST: `POST /agents/:id/clone`,
+`clone_persona` / `clone_skill` (REST: `POST /personas/:id/clone`,
 `POST /skills/:id/clone`) create a genuine independent copy: new id, full
 deep-copied content (personas and skills are self-contained records — there
 are no shared mutable file references), revision reset to 1 with its own

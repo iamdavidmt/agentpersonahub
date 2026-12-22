@@ -24,7 +24,7 @@ the export and the UI.
 
 | Section | Fields |
 |---|---|
-| Identity | `identity.summary` (bio), `identity.tagline` — plus the agent-level slug/name/description/avatar/author/dates, which stay authoritative on `Agent` and are joined in at export time |
+| Identity | `identity.summary` (bio), `identity.tagline` — plus the persona-level slug/name/description/avatar/author/dates, which stay authoritative on `Persona` and are joined in at export time |
 | Role | `title`, `responsibilities[]`, `positioning` |
 | Purpose | `mission`, `objectives[]`, `successDefinition` |
 | Personality | `summary`, `traits[]`, `temperament`, `disposition`, `strengths[]` |
@@ -56,7 +56,7 @@ canonicalised persona, so version history is stable.
 
 ## 2. Portable format
 
-A persona export (`GET /agents/:id/persona/export`, MCP
+A persona export (`GET /personas/:id/persona/export`, MCP
 `get_persona_bundle`) produces a bundle whose entry point is
 `persona.md` (YAML frontmatter + Markdown sections), with
 `manifest.json` as the machine-readable companion. The universal
@@ -74,7 +74,7 @@ export (`?format=zip`) packs the same files deterministically.
   slug, name, description, avatarUrl, tags, category, licence,
   revision, author: {id, username, displayName}, createdAt, updatedAt,
   persona, skills, readme, systemInstructions, useCases,
-  supportedRuntimes, exportedAt, files }`. Agent-level extras
+  supportedRuntimes, exportedAt, files }`. Persona-level extras
   (`readme`, `systemInstructions`, `useCases`, `supportedRuntimes`)
   live **only** here, explicitly outside the persona — importing
   `persona.md` alone therefore yields a pure persona.
@@ -87,7 +87,7 @@ Import resolution (`importPersonaBundle`): `manifest.json` if present
 fragment files, else `persona.md` alone (frontmatter + section
 parsing; best-effort for hand-written files, faithful for our own
 exports), else an error listing what was expected. The REST import
-endpoint (`POST /agents/import`) also accepts a bare `{manifest}`
+endpoint (`POST /personas/import`) also accepts a bare `{manifest}`
 object or `{markdown}` string.
 
 Validation (`validatePersona`) checks section/field types, rejects
@@ -104,20 +104,20 @@ publish step.
 ## 3. API / MCP surface
 
 REST (see `README.md` for the full table): CRUD for personas and
-skills, revision history (`GET /agents/:id/revisions`), persona export
+skills, revision history (`GET /personas/:id/revisions`), persona export
 (all formats, at a referenced revision) and import. Assets carry a
 `scope` (`global`, or `workspace` with a `workspaceId`); the active
 workspace (`X-Workspace-Id`) confines reads/writes to global plus that
-workspace's assets, and `POST /agents/:id/clone` /
+workspace's assets, and `POST /personas/:id/clone` /
 `POST /skills/:id/clone` copy a global asset into a workspace as an
 independent clone with provenance. Workspaces themselves (CRUD,
 instructions, safe deletion) live under `/workspaces` — see
 [`workspaces.md`](workspaces.md). Mutations are audit-logged under the
 caller's self-declared username.
 
-MCP: management tools (`list_agents`, `get_agent`, `create_agent`,
-`update_agent`, `delete_agent`, `get_agent_persona`,
-`import_agent_persona`, and the `*_skill` equivalents) plus the
+MCP: management tools (`list_persona_records`, `get_persona_record`, `create_persona`,
+`update_persona`, `delete_persona`, `get_persona_bundle`,
+`import_persona_bundle`, and the `*_skill` equivalents) plus the
 read-only distribution surface (`list_personas`, `search_personas`,
 `get_persona`, `get_persona_file`, `get_persona_bundle`,
 `personas://…` resources, `get_started`/`load_persona` prompts)
@@ -131,9 +131,8 @@ specified in [`persona-spec.md`](persona-spec.md) §6.
   **Import persona**. The **Mine** filter (`/personas?filter=mine`)
   shows personas created with the current username and provides
   management actions (edit, export persona.md/bundle JSON, delete with
-  confirmation). The My Personas route (`/my-personas`) still exists for
-  now; its nav entry and page will be retired into a redirect in the final
-  cleanup.
+  confirmation). The legacy My Personas route (`/my-personas`) now redirects
+  to `/personas?filter=mine`, as do `/my-agents` and their `/new` variants.
 - **Create & edit**: a guided editor — essentials (name, description,
   persona display name, tags) always visible, persona sections as
   collapsed blocks generated from `PERSONA_SECTION_DEFS`; empty
@@ -169,7 +168,7 @@ Decisions:
   the persona or bundle files (manifests list the references only —
   see `persona-spec.md` §3). One persona → many skills and one skill →
   many personas both work.
-- `systemInstructions` stays an agent-level field (runtime
+- `systemInstructions` stays an persona-level field (runtime
   instruction), not part of the persona; it is preserved in
   `manifest.json` only.
 
@@ -182,7 +181,7 @@ Limitations / outstanding:
 - No avatar upload (URL only); no AI generation (above); import in
   the UI is paste-based (the API accepts a files map).
 
-Future seams kept separate: skills/capabilities (agent-level
+Future seams kept separate: skills/capabilities (persona-level
 references), harness adapters (consume `persona.md`), MCP
 distribution (tools/resources above), composition/delegation (the
 `collaboration` section is descriptive only today).
@@ -207,4 +206,4 @@ Authoring: pass `files: [{path, content}]` on create/update (MCP `create_skill`/
 API/MCP surfaces:
 - REST: `POST/PUT /skills` accept `files: [{path, content}]`; `GET /skills/:id/export?format=json|zip|markdown`; `POST /skills/import` with a `files` map
 - MCP: `create_skill`/`update_skill` accept `files`; `get_skill` returns them; `export_skill_bundle` and `import_skill_bundle` round-trip portable bundles
-- Agent-facing help: `GET /llms.txt` and the installed `agentpersonahub/using-agent-persona-hub` bootstrap skill document the same rules and tool names.
+- Persona-facing help: `GET /llms.txt` and the installed `agentpersonahub/using-agent-persona-hub` bootstrap skill document the same rules and tool names.

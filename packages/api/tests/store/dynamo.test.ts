@@ -150,32 +150,32 @@ describe('DynamoRegistry — agents and skills', () => {
   })
 
   it('creates agents with per-creator unique slugs and lists them', async () => {
-    const a = await registry.createAgent('alice', { name: 'Helper', description: 'a' })
-    const b = await registry.createAgent('alice', { name: 'Helper', description: 'b' })
+    const a = await registry.createPersona('alice', { name: 'Helper', description: 'a' })
+    const b = await registry.createPersona('alice', { name: 'Helper', description: 'b' })
     expect(a.slug).toBe('helper')
     expect(b.slug).toBe('helper-2')
-    expect((await registry.listAgents({})).map((x) => x.id)).toEqual(expect.arrayContaining([a.id, b.id]))
-    expect((await registry.getAgentById(a.id))?.slug).toBe('helper')
+    expect((await registry.listPersonas({})).map((x) => x.id)).toEqual(expect.arrayContaining([a.id, b.id]))
+    expect((await registry.getPersonaById(a.id))?.slug).toBe('helper')
   })
 
   it('resolves agents by creator username/slug for any caller', async () => {
-    const mine = await registry.createAgent('alice', { name: 'Mine', description: 'x' })
-    expect((await registry.getAgentBySlug('alice', mine.slug))?.id).toBe(mine.id)
+    const mine = await registry.createPersona('alice', { name: 'Mine', description: 'x' })
+    expect((await registry.getPersonaBySlug('alice', mine.slug))?.id).toBe(mine.id)
   })
 
   it('updates, revises and deletes agents, audit-logged under the caller', async () => {
-    const agent = await registry.createAgent('alice', { name: 'Bye', description: 'x' })
-    await registry.updateAgent(agent.id, 'bob', { description: 'y' })
-    expect((await registry.listAgentRevisions(agent.id)).map((r) => r.revision)).toEqual([1, 2])
+    const agent = await registry.createPersona('alice', { name: 'Bye', description: 'x' })
+    await registry.updatePersona(agent.id, 'bob', { description: 'y' })
+    expect((await registry.listPersonaRevisions(agent.id)).map((r) => r.revision)).toEqual([1, 2])
     // No ownership gate: any caller username may delete; it is audit-logged.
-    expect(await registry.deleteAgent(agent.id, 'bob')).toBe(true)
-    expect(await registry.getAgentById(agent.id)).toBeUndefined()
-    expect(await registry.listAgentRevisions(agent.id)).toEqual([])
+    expect(await registry.deletePersona(agent.id, 'bob')).toBe(true)
+    expect(await registry.getPersonaById(agent.id)).toBeUndefined()
+    expect(await registry.listPersonaRevisions(agent.id)).toEqual([])
     const entries = await registry.listAuditEntries()
     expect(entries.map((e) => [e.username, e.action])).toEqual([
-      ['bob', 'agent.delete'],
-      ['bob', 'agent.update'],
-      ['alice', 'agent.create'],
+      ['bob', 'persona.delete'],
+      ['bob', 'persona.update'],
+      ['alice', 'persona.create'],
     ])
   })
 
@@ -198,10 +198,10 @@ describe('DynamoRegistry — seeding and table bootstrap', () => {
   it('seeds the demo registry against DynamoDB', async () => {
     const { registry } = makeRegistry()
     await seedRegistry(registry)
-    const names = (await registry.listAgents({})).map((a) => a.name)
+    const names = (await registry.listPersonas({})).map((a) => a.name)
     expect(names).toContain('Research Assistant')
     expect(names).not.toContain('Alice Private Notes')
-    expect((await registry.getAgentBySlug('alice', 'research-assistant'))?.name).toBe('Research Assistant')
+    expect((await registry.getPersonaBySlug('alice', 'research-assistant'))?.name).toBe('Research Assistant')
     expect((await registry.listSkills({})).length).toBeGreaterThan(0)
   })
 
@@ -298,23 +298,23 @@ describe.skipIf(process.env['DYNAMODB_INTEGRATION'] !== '1')('DynamoRegistry —
   const tableName = process.env['DYNAMODB_TABLE_TEST'] ?? 'agenthub-integration-test'
   const registry = new DynamoRegistry({ tableName })
 
-  it('ensures the table and round-trips agents/skills', async () => {
+  it('ensures the table and round-trips personas/skills', async () => {
     await registry.ensureTable()
     try {
       const skill = await registry.createSkill('alice', {
         name: 'Live Skill',
         description: 'created against DynamoDB Local',
           })
-      const agent = await registry.createAgent('alice', {
-        name: 'Live Agent',
+      const agent = await registry.createPersona('alice', {
+        name: 'Live Persona',
         description: 'created against DynamoDB Local',
           })
-      expect((await registry.getAgentBySlug('alice', agent.slug))?.id).toBe(agent.id)
+      expect((await registry.getPersonaBySlug('alice', agent.slug))?.id).toBe(agent.id)
       expect((await registry.getSkillBySlug('alice', skill.slug))?.id).toBe(skill.id)
-      expect((await registry.listAuditEntries()).map((e) => e.action)).toEqual(['agent.create', 'skill.create'])
+      expect((await registry.listAuditEntries()).map((e) => e.action)).toEqual(['persona.create', 'skill.create'])
 
-      expect(await registry.deleteAgent(agent.id, 'alice')).toBe(true)
-      expect(await registry.getAgentById(agent.id)).toBeUndefined()
+      expect(await registry.deletePersona(agent.id, 'alice')).toBe(true)
+      expect(await registry.getPersonaById(agent.id)).toBeUndefined()
     } finally {
       await rawClient.send(new DeleteTableCommand({ TableName: tableName })).catch(() => undefined)
     }

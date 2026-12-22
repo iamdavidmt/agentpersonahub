@@ -157,13 +157,14 @@ give you the same published port and paths:
 | Service | URL |
 |---|---|
 | Web UI | http://localhost:8080/ |
-| API (REST) | http://localhost:8080/api/… (e.g. http://localhost:8080/api/agents) |
+| API (REST) | http://localhost:8080/api/… (e.g. `http://localhost:8080/api/personas`, the persona collection's legacy path) |
 | API health | http://localhost:8080/health (also `/api/health`) |
 | **MCP server** | **http://localhost:8080/mcp** (Streamable HTTP; also `/api/mcp`) |
 
 The REST/API paths in the tables below are relative to the API root
-(`/agents`, `/mcp`, …): under Docker prefix them with `/api` (or use the
-root `/mcp`, `/health`, `/llms.txt` aliases both Docker setups also serve). Host dev
+(`/personas` — the legacy path for the persona collection — `/mcp`, …): under
+Docker prefix them with `/api` (or use the root `/mcp`, `/health`,
+`/llms.txt` aliases both Docker setups also serve). Host dev
 (`pnpm dev`, no Caddy/Docker) is unchanged: web UI on
 http://localhost:5173, API/MCP directly on http://localhost:3001
 (e.g. http://localhost:3001/mcp).
@@ -213,7 +214,7 @@ listed with defaults in `packages/api/.env.example` and
 
 ## MCP server
 
-Agents and MCP clients connect to Agent Persona Hub over **Streamable HTTP**:
+Personas and MCP clients connect to Agent Persona Hub over **Streamable HTTP**:
 
 ```
 http://localhost:8080/mcp
@@ -227,13 +228,13 @@ Tools exposed:
 
 | Tool | Description |
 |---|---|
-| `list_agents` | Personas (or `scope: "mine"` for yours), with optional search/tag/category |
-| `get_agent` | Read one persona by `id`, or creator `username` + `slug` |
-| `create_agent` | Create a persona stamped with the caller username as creator |
-| `update_agent` | Update a persona (content-changing saves bump `revision` and snapshot it; audit-logged) |
-| `delete_agent` | Delete a persona (audit-logged) |
-| `get_agent_persona` | Export a persona as a portable persona bundle |
-| `import_agent_persona` | Create a persona from a portable persona bundle |
+| `list_persona_records` | Personas (or `scope: "mine"` for yours), with optional search/tag/category |
+| `get_persona_record` | Read one persona by `id`, or creator `username` + `slug` |
+| `create_persona` | Create a persona stamped with the caller username as creator |
+| `update_persona` | Update a persona (content-changing saves bump `revision` and snapshot it; audit-logged) |
+| `delete_persona` | Delete a persona (audit-logged) |
+| `get_persona_bundle` | Export a persona as a portable persona bundle |
+| `import_persona_bundle` | Create a persona from a portable persona bundle |
 | `list_personas` | Persona distribution list (category/tag/author filters) |
 | `search_personas` | Search personas by name/description/role/tags/expertise |
 | `get_persona` | Read one canonical persona (optional `revision`) |
@@ -246,7 +247,7 @@ Tools exposed:
 | `delete_skill` | Delete a skill (audit-logged) |
 | `export_skill_bundle` | Export a skill as `SKILL.md` + `manifest.json` + supporting files |
 | `import_skill_bundle` | Create a skill from a portable bundle files map |
-| `clone_agent` / `clone_skill` | Clone a global asset into a workspace as an independent copy (with `sourceAssetId`/`sourceVersion`/`clonedAt` provenance) |
+| `clone_persona` / `clone_skill` | Clone a global asset into a workspace as an independent copy (with `sourceAssetId`/`sourceVersion`/`clonedAt` provenance) |
 | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace` | Manage workspaces (deletion needs `confirm`, plus `cascade` while non-empty) |
 | `get_active_workspace` / `select_workspace` | Discover the current workspace context, or validate and switch to another workspace (stdio session; HTTP selection applies to the current request — use `X-Workspace-Id` for persistence) |
 | `get_workspace_context` | The active workspace's instructions — only inside that workspace |
@@ -258,7 +259,7 @@ the skill detail page opens or downloads them. See
 [docs/personas.md](docs/personas.md#skill-supporting-documents) for paths,
 limits and the portable bundle format.
 
-**Agent instructions:** `GET /llms.txt` on the API serves plain-text
+**Persona instructions:** `GET /llms.txt` on the API serves plain-text
 instructions an AI agent can follow to connect and use this MCP server.
 As its first step after connecting, llms.txt (like the MCP server's
 initialize instructions and the `get_started` prompt) tells the agent to
@@ -267,7 +268,7 @@ read the official **Using Agent Persona Hub** skill — handle
 `get_skill` with that username/slug. Local startup installs that skill
 (`ensureAgentHubMcpSkill`) on an otherwise empty registry — a fresh
 instance has no personas or skills yet apart from it, and empty
-`list_agents`/`list_skills` results are expected, not an error. If
+`list_persona_records`/`list_skills` results are expected, not an error. If
 `get_skill` still reports the skill not found (e.g. an older server),
 llms.txt tells the agent to continue with the llms.txt instructions
 directly as the fallback instead of stopping. Give your agent the **full**
@@ -294,35 +295,53 @@ connection's active workspace (`X-Workspace-Id` header over HTTP MCP/REST,
 global assets plus that workspace's — never another workspace's, even by id —
 and `get_active_workspace` / `select_workspace` make workspace context
 discoverable and switchable. `get_workspace_context` delivers its instructions
-only inside it. Cloning a global asset into a workspace (`clone_agent` /
+only inside it. Cloning a global asset into a workspace (`clone_persona` /
 `clone_skill`) makes an independent, editable copy; there is no automatic
 sync back. See [`docs/workspaces.md`](docs/workspaces.md).
 
 ### Example MCP client configuration
 
-Generic (any MCP client that supports remote Streamable HTTP servers):
+For OpenCode v2, add a **remote** server to `opencode.jsonc` (or run
+`opencode mcp add agent-persona-hub --url http://localhost:8080/mcp --header 'X-Username=your-username'`):
 
-```json
+```jsonc
 {
-  "mcpServers": {
-    "agent-persona-hub": {
-      "url": "http://localhost:8080/mcp"
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "agent-persona-hub": {
+        "type": "remote",
+        "url": "http://localhost:8080/mcp",
+        "headers": { "X-Username": "your-username" }
+      }
     }
   }
 }
 ```
 
-stdio alternative (storage follows `STORAGE`/`DYNAMODB_ENDPOINT`; with
-neither set each spawned process gets its own empty in-memory registry —
-prefer the HTTP endpoint when the dev server is running, or set
-`DYNAMODB_ENDPOINT=http://localhost:8000` to share the local database):
+Other MCP clients use their own config shape — the full URL and
+`X-Username` header are the reusable parts. `GET /llms.txt` prints a
+client-ready example and the web UI’s Integrate page builds one from any
+reachable host.
 
-```json
+stdio is available for a local source checkout (Node 26+, `pnpm install`),
+not for the published single-container image. Storage follows
+`STORAGE`/`DYNAMODB_ENDPOINT`; with neither set each spawned process gets
+its own empty in-memory registry. Prefer the HTTP endpoint when the dev
+server is running, or set `DYNAMODB_ENDPOINT=http://localhost:8000` to
+share the local database. In OpenCode v2:
+
+```jsonc
 {
-  "mcpServers": {
-    "agent-persona-hub": {
-      "command": "pnpm",
-      "args": ["--filter", "@agenthub/api", "mcp:stdio"]
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "agent-persona-hub": {
+        "type": "local",
+        "command": ["pnpm", "--filter", "@agenthub/api", "mcp:stdio"],
+        "cwd": "/absolute/path/to/agenthub",
+        "environment": { "AGENTPERSONAHUB_USERNAME": "your-username" }
+      }
     }
   }
 }
@@ -343,7 +362,7 @@ curl -s http://localhost:8080/mcp \
 curl -s http://localhost:8080/mcp \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_agents","arguments":{}}}'
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_persona_records","arguments":{}}}'
 ```
 
 An automated end-to-end test (`packages/api/tests/mcp/http.test.ts`) connects
@@ -358,26 +377,33 @@ dev use `http://localhost:3001/<path>`.
 
 | Endpoint | Description |
 |---|---|
-| `GET /` | Service info (including MCP path and username header) |
+| `GET /` | Service info (including MCP path and username/workspace headers) |
 | `GET /health` | `{ "status": "ok", "version": "…" }` |
 | `GET /version` | Running version + deployment mode (`single`/`compose`/`host`) — shown in the web UI footer |
-| `GET /agents?search=&tag=&category=&scopeKind=global\|workspace\|available` | Personas available in the active workspace (`X-Workspace-Id`): global plus that workspace's by default |
-| `GET /agents?scope=mine` | Items created with the caller's `X-Username` |
-| `POST /agents/:id/clone` / `POST /skills/:id/clone` | Clone a global asset into a workspace (`{workspaceId, name?}`) as an independent copy with provenance |
+| `GET /llms.txt` | PersonaRecord-readable MCP setup instructions with full URLs derived from the request host |
+| `GET /personas?search=&tag=&category=&scopeKind=global\|workspace\|available&username=&workspaceId=` | Global personas by default, plus the active workspace's when `X-Workspace-Id` is set; `username=` filters by creator |
+| `GET /personas?scope=mine` | Personas created by the caller's `X-Username` |
+| `GET /personas/:username/:slug` | Persona detail (latest revision) |
+| `GET /personas/:username/:slug/:revisionRef` | Persona at a referenced revision: `latest` or a revision number (e.g. `/2`, `/v2`) |
+| `GET /personas/:id/revisions` | Persona revision history — one snapshot per content-changing save (any caller) |
+| `GET /personas/:id/persona/export?format=bundle\|markdown\|manifest\|manifest-yaml\|zip\|opencode\|openclaw\|kilo&revision=latest\|<n>` | Export the portable persona bundle at a referenced revision |
+| `POST /personas` | Create persona (creator = `X-Username`) |
+| `POST /personas/import` | Create a persona from a persona bundle (`{files}`, `{markdown}` or `{manifest}`) |
+| `PUT /personas/:id` / `DELETE /personas/:id` | Update/delete a persona (any caller; audit-logged) |
+| `GET /skills?search=&tag=&category=&scopeKind=global\|workspace\|available&username=&workspaceId=` | Global skills by default, plus the active workspace's when `X-Workspace-Id` is set; `username=` filters by creator |
+| `GET /skills?scope=mine` | Skills created by the caller's `X-Username` |
+| `GET /skills/:username/:slug` | Skill detail (latest revision) |
+| `GET /skills/:username/:slug/:revisionRef` | Skill at a referenced revision (`latest`, `/2`, `/v2`) |
+| `GET /skills/:id/revisions` | Skill revision history (any caller) |
+| `GET /skills/:id/export?format=json\|zip\|markdown` | Export the portable skill bundle (`SKILL.md`, manifest and supporting files) |
+| `POST /skills` | Create skill (creator = `X-Username`; `files` adds supporting docs) |
+| `POST /skills/import` | Create a skill from a portable bundle (`{files}`) |
+| `PUT /skills/:id` / `DELETE /skills/:id` | Update/delete a skill (any caller; audit-logged) |
+| `POST /personas/:id/clone` / `POST /skills/:id/clone` | Clone a persona/skill into a workspace (`{workspaceId, name?}`) as an independent copy with provenance; workspace assets stay in their own workspace |
 | `GET/POST /workspaces`, `GET/PUT/DELETE /workspaces/:id` | Workspace CRUD (delete needs `?confirm=true`, plus `&cascade=true` while non-empty) |
 | `GET /workspaces/:id/overview` | A workspace's own personas and skills with counts |
 | `GET /workspaces/:id/context` | Instructions — only with `X-Workspace-Id: :id` |
-| `GET /agents/:username/:slug` | Persona detail (latest revision) |
-| `GET /agents/:username/:slug/:revisionRef` | Persona at a referenced revision: `latest` or a revision number (e.g. `/2`, `/v2`) |
-| `GET /skills/:username/:slug/:revisionRef` | Skill at a referenced revision (same) |
-| `POST /agents` | Create persona (creator = `X-Username`) |
-| `PUT /agents/:id` / `DELETE /agents/:id` | Update/delete a persona (any caller; audit-logged) |
-| `GET /agents/:id/revisions` | Revision history — one snapshot per content-changing save (any caller) |
-| `GET /skills/:id/revisions` | Same for skills |
-| `GET /agents/:id/persona/export?format=bundle\|markdown\|manifest\|manifest-yaml\|zip\|opencode\|openclaw\|kilo&revision=latest\|<n>` | Export the portable persona bundle (at a referenced revision) |
-| `POST /agents/import` | Create a persona from a persona bundle (`{files}`, `{markdown}` or `{manifest}`) |
-| `GET /skills…` | Same shape for skills under `/skills` |
-| `GET /audit?username=&entityType=&limit=` | Audit log: who (username) created/updated/deleted what, newest first |
+| `GET /audit?username=&entityType=persona\|skill\|workspace&limit=` | Audit log: who (username) created/updated/deleted what, newest first |
 | `POST /mcp` | MCP Streamable HTTP endpoint |
 
 An item may carry an optional `licence` (`MIT`, `Apache-2.0`, `GPL-3.0`,
@@ -387,7 +413,7 @@ step and no released versions.
 **Every content-changing save is versioned**: personas and skills carry a
 `revision` number (1 on creation, bumped by any save via UI or MCP that
 changes content) with an immutable snapshot per revision, listed at
-`GET /agents/:id/revisions` / `GET /skills/:id/revisions` (any caller).
+`GET /personas/:id/revisions` / `GET /skills/:id/revisions` (any caller).
 Reference the revision you want with a trailing `/latest` or `/<number>`
 segment on the web/REST detail URLs (the detail pages have a revision
 picker; bare URLs mean latest), `?revision=` on persona export, or the
@@ -415,9 +441,8 @@ a persona without losing structure.
 The Personas page (`/personas`) is the main persona surface: browse all personas,
 switch to **Mine** (`/personas?filter=mine`) to manage personas created with your
 username (edit/export/delete with confirmation, plus **+ New persona** and
-**Import persona**), and use `/personas/new` to create one. My Personas
-(`/my-personas`) still exists for now; it will become a legacy redirect in the
-final cleanup. Persona profiles present
+**Import persona**), and use `/personas/new` to create one. The legacy
+`/my-personas` and `/my-agents` routes redirect to the Personas page. Persona profiles present
 the persona as scannable cards with sticky section navigation, a header with
 avatar/username/revision/licence, an **Edit Persona** editor page (per-section
 save), and a **Source** tab showing the actual `persona.md`/`manifest.json`.

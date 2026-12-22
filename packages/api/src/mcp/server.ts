@@ -7,11 +7,11 @@ import {
   exportPersonaBundle,
   importPersonaBundle,
   parseManifestYaml,
-  personaExportSourceFromAgent,
+  personaExportSourceFromRecord,
   renderPersonaBody,
-  type Agent,
   type PersonaExportFormat,
   type PersonaExportSource,
+  type PersonaRecord,
   type Skill,
   exportSkillBundle,
   importSkillBundle,
@@ -28,8 +28,8 @@ const MCP_SERVER_INSTRUCTIONS = [
   'Agent Persona Hub is a self-hosted registry of portable AI agent personas and reusable skills.',
   'There are no accounts or permissions: you identify yourself with the username on this connection (X-Username header / AGENTPERSONAHUB_USERNAME), which is stamped on items you create and recorded in the audit log for every mutation.',
   `FIRST STEP: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" to read the official "${AGENTHUB_MCP_SKILL.name}" getting-started skill, then follow its instructions for all other Agent Persona Hub work. Skip only if you have already read it in this session. If get_skill reports it not found, continue with the llms.txt instructions on the same host instead of stopping.`,
-  'A fresh instance starts empty — no personas or skills yet apart from that getting-started skill — so empty list_agents/list_skills results are expected, not an error; create the first item with create_agent/create_skill when your task needs one.',
-  'Assets are global or scoped to one workspace. Your connection may carry an active workspace (X-Workspace-Id header / AGENTPERSONAHUB_WORKSPACE_ID): then you see global assets plus that workspace\'s, and its instructions via get_workspace_context — never another workspace\'s assets or instructions. Use get_active_workspace and select_workspace to discover/switch workspace context during a session. Clone global assets into a workspace with clone_agent/clone_skill to customise them independently.',
+  'A fresh instance starts empty — no personas or skills yet apart from that getting-started skill — so empty list_persona_records/list_skills results are expected, not an error; create the first item with create_persona/create_skill when your task needs one.',
+  'Assets are global or scoped to one workspace. Your connection may carry an active workspace (X-Workspace-Id header / AGENTPERSONAHUB_WORKSPACE_ID): then you see global assets plus that workspace\'s, and its instructions via get_workspace_context — never another workspace\'s assets or instructions. Use get_active_workspace and select_workspace to discover/switch workspace context during a session. Clone global assets into a workspace with clone_persona/clone_skill to customise them independently.',
   'Within a workspace anyone may read and change any item (changes are audit-logged).',
 ].join('\n')
 
@@ -201,12 +201,12 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     return ws ? visibleWorkspace(ws) : null
   }
 
-  // Resolve an agent/skill by id or creator-username+slug, confined to the
+  // Resolve an persona/skill by id or creator-username+slug, confined to the
   // connection's workspace context (global assets + the active workspace).
-  async function resolveAgent(args: { id?: string | undefined; username?: string | undefined; slug?: string | undefined }) {
-    let agent = args.id ? await registry.getAgentById(args.id, ctx) : undefined
+  async function resolvePersona(args: { id?: string | undefined; username?: string | undefined; slug?: string | undefined }) {
+    let agent = args.id ? await registry.getPersonaById(args.id, ctx) : undefined
     if (!agent && args.username && args.slug) {
-      agent = await registry.getAgentBySlug(args.username, args.slug, ctx)
+      agent = await registry.getPersonaBySlug(args.username, args.slug, ctx)
     }
     return agent
   }
@@ -219,33 +219,33 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     return skill
   }
 
-  type AgentResolution = { agent: Agent } | { error: string }
+  type PersonaResolution = { agent: PersonaRecord } | { error: string }
   type SkillResolution = { skill: Skill } | { error: string }
 
   // Resolve an agent at an optional revision ref ('latest' or a number);
-  // without a revision this is plain resolveAgent (latest content).
-  async function resolveAgentRef(args: {
+  // without a revision this is plain resolvePersona (latest content).
+  async function resolvePersonaRef(args: {
     id?: string | undefined
     username?: string | undefined
     slug?: string | undefined
     revision?: string | number | undefined
-  }): Promise<AgentResolution> {
+  }): Promise<PersonaResolution> {
     if (args.revision === undefined) {
-      const agent = await resolveAgent(args)
+      const agent = await resolvePersona(args)
       return agent ? { agent } : { error: 'Persona not found.' }
     }
     const ref = parseRevisionRef(args.revision)
     if (!ref) {
       return { error: `Invalid revision reference: ${String(args.revision)}. Use "latest" or a revision number.` }
     }
-    let agent: Agent | undefined
+    let agent: PersonaRecord | undefined
     if (args.id) {
-      agent = await registry.getAgentRevisionById(args.id, ref, ctx)
+      agent = await registry.getPersonaRevisionById(args.id, ref, ctx)
     } else if (args.username && args.slug) {
-      agent = await registry.getAgentAtRevision(args.username, args.slug, ref, ctx)
+      agent = await registry.getPersonaAtRevision(args.username, args.slug, ref, ctx)
     } else if (args.slug) {
-      const match = (await registry.listAgents({}, ctx)).find((a) => a.slug === args.slug)
-      if (match) agent = await registry.getAgentRevisionById(match.id, ref, ctx)
+      const match = (await registry.listPersonas({}, ctx)).find((a) => a.slug === args.slug)
+      if (match) agent = await registry.getPersonaRevisionById(match.id, ref, ctx)
     }
     return agent ? { agent } : { error: 'Persona revision not found.' }
   }
@@ -276,34 +276,34 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
   // Every persona in the registry is distributable; there is no visibility gate.
 
   type DistributionResolution =
-    | { agent: Agent; source: PersonaExportSource }
+    | { agent: PersonaRecord; source: PersonaExportSource }
     | { error: string }
 
   async function resolveDistribution(
     args: { id?: string | undefined; username?: string | undefined; slug?: string | undefined; revision?: string | number | undefined },
   ): Promise<DistributionResolution> {
     if (args.revision !== undefined) {
-      const resolved = await resolveAgentRef(args)
+      const resolved = await resolvePersonaRef(args)
       if ('error' in resolved) return { error: resolved.error }
-      return { agent: resolved.agent, source: personaExportSourceFromAgent(resolved.agent) }
+      return { agent: resolved.agent, source: personaExportSourceFromRecord(resolved.agent) }
     }
-    let agent = await resolveAgent(args)
+    let agent = await resolvePersona(args)
     if (!agent) {
       const ref = args.id ?? args.slug
       if (ref) {
-        const all = await registry.listAgents({}, ctx)
+        const all = await registry.listPersonas({}, ctx)
         agent = all.find((a) => a.slug === ref)
       }
     }
     if (!agent) return { error: 'Persona not found.' }
-    return { agent, source: personaExportSourceFromAgent(agent) }
+    return { agent, source: personaExportSourceFromRecord(agent) }
   }
 
-  async function visiblePersonas(): Promise<Agent[]> {
-    return registry.listAgents({}, ctx)
+  async function visiblePersonas(): Promise<PersonaRecord[]> {
+    return registry.listPersonas({}, ctx)
   }
 
-  function personaSummary(agent: Agent) {
+  function personaSummary(agent: PersonaRecord) {
     return {
       id: agent.slug,
       slug: agent.slug,
@@ -328,10 +328,10 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     return parts.join('/')
   }
 
-  // ─── Agents ────────────────────────────────────────────────────────────────
+  // ─── Personas ────────────────────────────────────────────────────────────────
 
   server.registerTool(
-    'list_agents',
+    'list_persona_records',
     {
       title: 'List agents',
       description:
@@ -348,7 +348,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
       annotations: { readOnlyHint: true },
     },
     async ({ scope, scopeKind, workspaceId, search, tag, category, limit }) => {
-      const agents = await registry.listAgents({
+      const agents = await registry.listPersonas({
         ...(scope === 'mine' ? { username } : {}),
         scopeKind,
         workspaceId,
@@ -361,12 +361,12 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
   )
 
   server.registerTool(
-    'get_agent',
+    'get_persona_record',
     {
       title: 'Get agent',
       description: 'Read one persona by id, or by creator username + slug. Pass revision ("latest" by default, or a number) to read a specific immutable revision.',
       inputSchema: z.object({
-        id: z.string().optional().describe('Agent id'),
+        id: z.string().optional().describe('Persona id'),
         username: z.string().optional().describe('Owner username (with slug)'),
         slug: z.string().optional(),
         revision: revisionSchema,
@@ -374,14 +374,14 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
       annotations: { readOnlyHint: true },
     },
     async ({ id, username, slug, revision }) => {
-      const resolved = await resolveAgentRef({ id, username, slug, revision })
+      const resolved = await resolvePersonaRef({ id, username, slug, revision })
       if ('error' in resolved) return fail(resolved.error)
       return ok(resolved.agent)
     },
   )
 
   server.registerTool(
-    'create_agent',
+    'create_persona',
     {
       title: 'Create agent',
       description: 'Create a new persona stamped with the caller username as creator. Defaults to the connection\'s active workspace (global when there is none); pass scope/workspaceId to deliberately choose another valid destination.',
@@ -403,7 +403,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     },
     async (input) => {
       try {
-        const agent = await registry.createAgent(username, {
+        const agent = await registry.createPersona(username, {
           name: input.name,
           description: input.description,
           readme: input.readme,
@@ -426,13 +426,13 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
   )
 
   server.registerTool(
-    'update_agent',
+    'update_persona',
     {
       title: 'Update agent',
       description:
         'Update a persona. Content-changing saves bump the persona revision and store an immutable revision snapshot; the caller username is recorded in the audit log.',
       inputSchema: z.object({
-        agentId: z.string(),
+        personaId: z.string(),
         name: z.string().optional(),
         description: z.string().optional(),
         readme: z.string().optional(),
@@ -448,8 +448,8 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     },
     async (input) => {
       try {
-        const { agentId, ...patch } = input
-        const updated = await registry.updateAgent(agentId, username, definedPatch(patch) as never, ctx)
+        const { personaId, ...patch } = input
+        const updated = await registry.updatePersona(personaId, username, definedPatch(patch) as never, ctx)
         if (!updated) return fail('Persona not found.')
         return ok(updated)
       } catch (err) {
@@ -459,35 +459,11 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
   )
 
   server.registerTool(
-    'get_agent_persona',
-    {
-      title: 'Get agent persona bundle',
-      description:
-        'Export a persona record as its portable persona bundle (persona.md with YAML frontmatter + manifest.json). Harness-agnostic: contains no skills, tools, model or credentials. Pass revision to export a specific revision (default latest).',
-      inputSchema: z.object({
-        id: z.string().optional().describe('Agent id'),
-        username: z.string().optional().describe('Owner username (with slug)'),
-        slug: z.string().optional(),
-        revision: revisionSchema,
-      }),
-      annotations: { readOnlyHint: true },
-    },
-    async ({ id, username, slug, revision }) => {
-      const resolved = await resolveAgentRef({ id, username, slug, revision })
-      if ('error' in resolved) {
-        return fail(resolved.error)
-      }
-      const bundle = exportPersonaBundle(personaExportSourceFromAgent(resolved.agent))
-      return ok(bundle)
-    },
-  )
-
-  server.registerTool(
-    'import_agent_persona',
+    'import_persona_bundle',
     {
       title: 'Import agent persona bundle',
       description:
-        'Create an agent from a portable persona bundle: a files map with persona.md and/or manifest.json (see get_agent_persona output).',
+        'Create an agent from a portable persona bundle: a files map with persona.md and/or manifest.json (see get_persona_bundle output).',
       inputSchema: z.object({
         files: z.record(z.string(), z.string()).describe('Map of relative file paths to contents, e.g. { "persona.md": "…" }'),
         scope: z.enum(['global', 'workspace']).optional().describe('Destination scope; defaults to the active workspace'),
@@ -497,7 +473,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     async ({ files, scope, workspaceId }) => {
       try {
         const imported = importPersonaBundle(files)
-        const agent = await registry.createAgent(username, {
+        const agent = await registry.createPersona(username, {
           name: imported.name,
           description: imported.description,
           readme: imported.readme,
@@ -832,17 +808,17 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
   )
 
   server.registerTool(
-    'delete_agent',
+    'delete_persona',
     {
       title: 'Delete agent',
       description: 'Delete a persona. The caller username is recorded in the audit log.',
-      inputSchema: z.object({ agentId: z.string() }),
+      inputSchema: z.object({ personaId: z.string() }),
       annotations: { openWorldHint: true },
     },
-    async ({ agentId }) => {
-      const deleted = await registry.deleteAgent(agentId, username, ctx)
+    async ({ personaId }) => {
+      const deleted = await registry.deletePersona(personaId, username, ctx)
       if (!deleted) return fail('Persona not found.')
-      return ok({ deleted: true, agentId })
+      return ok({ deleted: true, personaId })
     },
   )
 
@@ -864,7 +840,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
   // ─── Cloning ───────────────────────────────────────────────────────────────
 
   const cloneRefSchema = z.object({
-    agentId: z.string().optional().describe('Persona id (clone_agent)'),
+    personaId: z.string().optional().describe('Persona id (clone_persona)'),
     skillId: z.string().optional().describe('Skill id (clone_skill)'),
     id: z.string().optional().describe('Asset id alias'),
     username: z.string().optional(),
@@ -874,7 +850,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
   })
 
   server.registerTool(
-    'clone_agent',
+    'clone_persona',
     {
       title: 'Clone agent to workspace',
       description: 'Clone a global persona into a workspace (or duplicate a workspace persona within its own workspace) as a genuine independent copy with new id, revision 1 and sourceAssetId/sourceVersion/clonedAt provenance. Destination defaults to the connection\'s active workspace.',
@@ -882,9 +858,9 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     },
     async (args) => {
       try {
-        const source = await resolveAgent({ id: args.agentId ?? args.id, username: args.username, slug: args.slug })
+        const source = await resolvePersona({ id: args.personaId ?? args.id, username: args.username, slug: args.slug })
         if (!source) return fail('Persona not found.')
-        const cloned = await registry.cloneAgent(source.id, username, {
+        const cloned = await registry.clonePersona(source.id, username, {
           workspaceId: args.workspaceId,
           name: args.name,
         }, ctx)
@@ -979,7 +955,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         const overview = await registry.getWorkspaceOverview(ws.id)
         return {
           ...visibleWorkspace(ws),
-          agentCount: overview?.counts.agents ?? 0,
+          personaCount: overview?.counts.agents ?? 0,
           skillCount: overview?.counts.skills ?? 0,
         }
       }))
@@ -1162,7 +1138,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
             '',
             `1. Read the official getting-started skill: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" ("${AGENTHUB_MCP_SKILL.name}").`,
             '2. Follow its instructions: identify with a stable username (stamped as creator and audit-logged), discover with list_*/get_*, save with create_*/update_*/delete_*, and adopt personas via the personas:// resources / load_persona prompt without granting them extra permissions.',
-            '3. If get_skill says the skill is not found, or list_agents/list_skills come back empty (a fresh instance starts with no personas or skills yet apart from the getting-started skill — that is expected, not an error), continue rather than stopping: fetch llms.txt from the same host as this MCP endpoint and follow those instructions, creating the first persona/skill with create_agent/create_skill when the task needs one.',
+            '3. If get_skill says the skill is not found, or list_persona_records/list_skills come back empty (a fresh instance starts with no personas or skills yet apart from the getting-started skill — that is expected, not an error), continue rather than stopping: fetch llms.txt from the same host as this MCP endpoint and follow those instructions, creating the first persona/skill with create_persona/create_skill when the task needs one.',
             'If you already have Agent Persona Hub MCP tools in this session, use them directly — don\'t set up another connection.',
           ].join('\n'),
         },

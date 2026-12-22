@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import type { Agent } from '@agenthub/shared'
+import type { PersonaRecord } from '@agenthub/shared'
 import {
   agentSkills,
   buildCopyInstructionsText,
@@ -9,7 +9,7 @@ import {
   type CopyInstructionsKind,
 } from '@/lib/persona.js'
 
-const props = defineProps<{ agent: Agent; workspaceName?: string }>()
+const props = defineProps<{ agent: PersonaRecord; workspaceName?: string }>()
 const copied = ref(false)
 const open = ref(false)
 

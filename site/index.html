@@ -177,7 +177,7 @@
       with DynamoDB Local inside the container, persisting to the
       <span class="mono">persona-data</span> volume. No clone, no build, no
       Node required — and no compose file to write.
-      Agents: this block is the whole setup.</p>
+      Personas: this block is the whole setup.</p>
     <pre><code>docker run -d \
   --name agent-persona-hub \
   -p 8080:8080 \
@@ -199,7 +199,7 @@ docker run -d --name agent-persona-hub-api -p 3001:3001 -e STORAGE=memory \
   agentpersonahub-api:local</code></pre>
     <p>More options — building from source, host development, and every
       configuration variable — are in the
-      <a href="https://github.com/iamdavidmt/agentpersonahub#quick-start-pulled-docker-images">README quick starts</a>.</p>
+      <a href="https://github.com/iamdavidmt/agentpersonahub#quick-start-a-single-docker-container">README quick starts</a>.</p>
   </section>
 
   <section id="mcp">
@@ -212,10 +212,14 @@ docker run -d --name agent-persona-hub-api -p 3001:3001 -e STORAGE=memory \
       with a username, stamped on everything it creates and recorded in the
       audit log.</p>
     <pre><code>{
-  "mcpServers": {
-    "agent-persona-hub": {
-      "url": "http://localhost:8080/mcp",
-      "headers": { "X-Username": "your-username" }
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "agent-persona-hub": {
+        "type": "remote",
+        "url": "http://localhost:8080/mcp",
+        "headers": { "X-Username": "your-username" }
+      }
     }
   }
 }</code></pre>

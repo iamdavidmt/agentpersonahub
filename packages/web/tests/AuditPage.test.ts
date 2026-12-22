@@ -7,7 +7,7 @@ const router = createRouter({
   history: createMemoryHistory(),
   routes: [
     { path: '/audit', component: AuditPage },
-    { path: '/:username/:agentSlug', component: { template: '<div />' } },
+    { path: '/:username/:personaSlug', component: { template: '<div />' } },
   ],
 })
 
@@ -18,7 +18,7 @@ describe('AuditPage', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
       json: async () => [{
-        id: 'e1', username: 'ada', action: 'agent.create', entityType: 'agent',
+        id: 'e1', username: 'ada', action: 'persona.create', entityType: 'persona',
         entityId: 'a1', entitySlug: 'ada-agent', entityUsername: 'ada',
         createdAt: '2026-01-03T10:00:00.000Z',
       }],

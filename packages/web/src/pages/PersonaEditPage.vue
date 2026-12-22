@@ -4,21 +4,21 @@ import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { api } from '@/api/client.js'
 import PersonaEditorForm from '@/components/PersonaEditorForm.vue'
 import type { AgentEditorPayload } from '@/lib/persona.js'
-import type { Agent } from '@agenthub/shared'
+import type { PersonaRecord } from '@agenthub/shared'
 
 const route = useRoute()
 const router = useRouter()
 
-const agent = ref<Agent | null>(null)
+const agent = ref<PersonaRecord | null>(null)
 const error = ref('')
 const username = String(route.params['username'])
-const slug = String(route.params['agentSlug'])
+const slug = String(route.params['personaSlug'])
 
 const profilePath = computed(() => `/${username}/${slug}`)
 
 onMounted(async () => {
   try {
-    agent.value = await api.get<Agent>(`/agents/${username}/${slug}`)
+    agent.value = await api.get<PersonaRecord>(`/personas/${username}/${slug}`)
   } catch {
     error.value = 'Persona not found.'
   }
@@ -26,13 +26,13 @@ onMounted(async () => {
 
 async function saveAll(payload: AgentEditorPayload): Promise<void> {
   if (!agent.value) return
-  await api.put(`/agents/${agent.value.id}`, payload)
+  await api.put(`/personas/${agent.value.id}`, payload)
   await router.push(profilePath.value)
 }
 
 async function saveSection(_sectionId: string, payload: AgentEditorPayload): Promise<void> {
   if (!agent.value) return
-  await api.put(`/agents/${agent.value.id}`, payload)
+  await api.put(`/personas/${agent.value.id}`, payload)
 }
 </script>
 

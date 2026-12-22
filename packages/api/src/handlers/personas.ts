@@ -5,16 +5,16 @@ import {
   PersonaImportError,
   exportPersonaBundle,
   importPersonaBundle,
-  personaExportSourceFromAgent,
+  personaExportSourceFromRecord,
   zipPersonaBundle,
   type LicenceId,
   type PersonaExportFormat,
 } from '@agenthub/shared'
 
-export function createAgentRoutes(registry: Registry): Hono {
+export function createPersonaRoutes(registry: Registry): Hono {
   const routes = new Hono()
 
-  // GET /agents — all items by default; ?scope=mine lists items created
+  // GET /personas — all items by default; ?scope=mine lists items created
   // with the caller's username; ?username=<creator> lists one creator's items.
   routes.get('/', async (c) => {
     const scope = c.req.query('scope')
@@ -24,7 +24,7 @@ export function createAgentRoutes(registry: Registry): Hono {
     if (scopeKind === null) {
       return c.json({ code: 'VALIDATION_ERROR', message: 'Invalid scopeKind. Use global, workspace or available.' }, 400)
     }
-    const agents = await registry.listAgents({
+    const agents = await registry.listPersonas({
       ...(scope === 'mine' ? { username } : creator ? { username: creator } : {}),
       search: c.req.query('search'),
       tag: c.req.query('tag'),
@@ -35,31 +35,31 @@ export function createAgentRoutes(registry: Registry): Hono {
     return c.json(agents)
   })
 
-  // GET /agents/:id/revisions — revision history (version-on-save), readable
+  // GET /personas/:id/revisions — revision history (version-on-save), readable
   // by any caller: anyone viewing an agent may reference its revisions.
   // Registered before /:username/:slug so "revisions" is not captured as a slug.
   routes.get('/:id/revisions', async (c) => {
     const id = c.req.param('id')!
-    const agent = await registry.getAgentById(id, await workspaceContext(registry, c))
+    const agent = await registry.getPersonaById(id, await workspaceContext(registry, c))
     if (!agent) {
       return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
     }
-    return c.json(await registry.listAgentRevisions(id))
+    return c.json(await registry.listPersonaRevisions(id))
   })
 
-  // GET /agents/:id/persona/export?format=bundle|markdown|manifest|manifest-yaml|zip|opencode|openclaw|kilo&revision=latest|<n>
+  // GET /personas/:id/persona/export?format=bundle|markdown|manifest|manifest-yaml|zip|opencode|openclaw|kilo&revision=latest|<n>
   routes.get('/:id/persona/export', async (c) => {
     const id = c.req.param('id')!
     const revisionRef = parseRevisionRef(c.req.query('revision'))
     if (!revisionRef) {
       return c.json({ code: 'VALIDATION_ERROR', message: 'Invalid revision reference.' }, 400)
     }
-    const raw = await registry.getAgentRevisionById(id, revisionRef, await workspaceContext(registry, c))
+    const raw = await registry.getPersonaRevisionById(id, revisionRef, await workspaceContext(registry, c))
     if (!raw) {
       return c.json({ code: 'NOT_FOUND', message: 'Persona revision not found.' }, 404)
     }
 
-    const source = personaExportSourceFromAgent(raw)
+    const source = personaExportSourceFromRecord(raw)
     const format = c.req.query('format')
     const bundleFormat: PersonaExportFormat =
       format === 'opencode' || format === 'openclaw' || format === 'kilo' ? format : 'universal'
@@ -88,16 +88,16 @@ export function createAgentRoutes(registry: Registry): Hono {
     return c.json(bundle)
   })
 
-  // GET /agents/:username/:slug
+  // GET /personas/:username/:slug
   routes.get('/:username/:slug', async (c) => {
     const { username, slug } = c.req.param()
     if (!username || !slug) return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
-    const agent = await registry.getAgentBySlug(username, slug, await workspaceContext(registry, c))
+    const agent = await registry.getPersonaBySlug(username, slug, await workspaceContext(registry, c))
     if (!agent) return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
     return c.json(agent)
   })
 
-  // GET /agents/:username/:slug/:revisionRef — the agent at a referenced
+  // GET /personas/:username/:slug/:revisionRef — the agent at a referenced
   // revision: 'latest' (or v<n>/<n>) for an immutable snapshot. Registered
   // after /:id/persona/export so "export" is never captured as a revision.
   routes.get('/:username/:slug/:revisionRef', async (c) => {
@@ -109,12 +109,12 @@ export function createAgentRoutes(registry: Registry): Hono {
     if (!revisionRef) {
       return c.json({ code: 'VALIDATION_ERROR', message: 'Invalid revision reference.' }, 400)
     }
-    const agent = await registry.getAgentAtRevision(username, slug, revisionRef, await workspaceContext(registry, c))
+    const agent = await registry.getPersonaAtRevision(username, slug, revisionRef, await workspaceContext(registry, c))
     if (!agent) return c.json({ code: 'NOT_FOUND', message: 'Persona revision not found.' }, 404)
     return c.json(agent)
   })
 
-  // POST /agents/import — create a persona from a portable persona bundle
+  // POST /personas/import — create a persona from a portable persona bundle
   routes.post('/import', async (c) => {
     const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
     let files: Record<string, string> | undefined
@@ -141,7 +141,7 @@ export function createAgentRoutes(registry: Registry): Hono {
       throw err
     }
     try {
-      const agent = await registry.createAgent(callerUsername(c), {
+      const agent = await registry.createPersona(callerUsername(c), {
         name: imported.name,
         description: imported.description,
         scope: body['scope'] as never,
@@ -166,7 +166,7 @@ export function createAgentRoutes(registry: Registry): Hono {
     }
   })
 
-  // POST /agents — the caller's username (X-Username header) is recorded as creator
+  // POST /personas — the caller's username (X-Username header) is recorded as creator
   routes.post('/', async (c) => {
     const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
     const name = typeof body['name'] === 'string' ? body['name'].trim() : ''
@@ -175,7 +175,7 @@ export function createAgentRoutes(registry: Registry): Hono {
       return c.json({ code: 'VALIDATION_ERROR', message: 'name and description are required.' }, 400)
     }
     try {
-      const agent = await registry.createAgent(callerUsername(c), {
+      const agent = await registry.createPersona(callerUsername(c), {
         name,
         description,
         scope: body['scope'] as never,
@@ -203,12 +203,12 @@ export function createAgentRoutes(registry: Registry): Hono {
     }
   })
 
-  // POST /agents/:id/clone — clone into a workspace as an independent copy
+  // POST /personas/:id/clone — clone into a workspace as an independent copy
   // with source provenance; the destination defaults to the active workspace.
   routes.post('/:id/clone', async (c) => {
     const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
     try {
-      const clone = await registry.cloneAgent(c.req.param('id')!, callerUsername(c), {
+      const clone = await registry.clonePersona(c.req.param('id')!, callerUsername(c), {
         workspaceId: typeof body['workspaceId'] === 'string' ? body['workspaceId'] : undefined,
         name: typeof body['name'] === 'string' ? body['name'] : undefined,
       }, await workspaceContext(registry, c))
@@ -222,11 +222,11 @@ export function createAgentRoutes(registry: Registry): Hono {
     }
   })
 
-  // PUT /agents/:id — any caller may update; the caller username is audit-logged
+  // PUT /personas/:id — any caller may update; the caller username is audit-logged
   routes.put('/:id', async (c) => {
     const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>))
     try {
-      const updated = await registry.updateAgent(c.req.param('id')!, callerUsername(c), body as never, await workspaceContext(registry, c))
+      const updated = await registry.updatePersona(c.req.param('id')!, callerUsername(c), body as never, await workspaceContext(registry, c))
       if (!updated) return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
       return c.json(updated)
     } catch (err) {
@@ -237,9 +237,9 @@ export function createAgentRoutes(registry: Registry): Hono {
     }
   })
 
-  // DELETE /agents/:id — any caller may delete; the caller username is audit-logged
+  // DELETE /personas/:id — any caller may delete; the caller username is audit-logged
   routes.delete('/:id', async (c) => {
-    const ok = await registry.deleteAgent(c.req.param('id')!, callerUsername(c), await workspaceContext(registry, c))
+    const ok = await registry.deletePersona(c.req.param('id')!, callerUsername(c), await workspaceContext(registry, c))
     if (!ok) return c.json({ code: 'NOT_FOUND', message: 'Persona not found.' }, 404)
     return c.json({ message: 'Persona deleted.' })
   })

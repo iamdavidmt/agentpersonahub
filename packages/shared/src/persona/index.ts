@@ -1,5 +1,5 @@
-import type { Persona, PersonaExample, RequiredSkillRef, Agent } from '../types/index.js'
-import type { AgentCategory, LicenceId } from '../constants/index.js'
+import type { Persona, PersonaExample, RequiredSkillRef, PersonaRecord } from '../types/index.js'
+import type { PersonaCategory, LicenceId } from '../constants/index.js'
 import { PersonaImportError } from './errors.js'
 import {
   parseManifestYaml,
@@ -471,7 +471,7 @@ function splitTopLevelCommaList(raw: string): string[] {
  * legacy/imported agent records. Returns `undefined` if no persona content
  * exists on the agent.
  */
-export function resolveAgentPersona(agent: Agent): Persona | undefined {
+export function resolvePersonaFromRecord(agent: PersonaRecord): Persona | undefined {
   if (agent.persona && isRecord(agent.persona)) {
     return normalizePersona(agent.persona, agent.name)
   }
@@ -546,7 +546,7 @@ export interface PersonaExportSource {
   description?: string
   avatarUrl?: string
   tags?: string[]
-  category?: AgentCategory | string
+  category?: PersonaCategory | string
   licence?: LicenceId | string
   /** Draft revision number, for draft sources. */
   revision?: number
@@ -554,7 +554,7 @@ export interface PersonaExportSource {
   createdAt?: string
   updatedAt?: string
   persona?: Persona | null
-  // Agent-level extras: preserved in manifest.json only, never in persona.md.
+  // Persona-level extras: preserved in manifest.json only, never in persona.md.
   skills?: RequiredSkillRef[]
   readme?: string
   systemInstructions?: string
@@ -752,7 +752,7 @@ export function slugifyPersonaId(name: string): string {
 }
 
 /**
- * Agent-level/runtime fields that are deliberately NOT part of a portable
+ * Persona-level/runtime fields that are deliberately NOT part of a portable
  * persona. Adapters and bundles report these instead of silently dropping.
  */
 export function personaExportWarnings(source: PersonaExportSource): string[] {
@@ -773,12 +773,12 @@ export function personaExportWarnings(source: PersonaExportSource): string[] {
  * The ONE builder for draft export sources. Every export path (REST, MCP
  * tools/resources, web downloads) must use this so bundles cannot drift between surfaces.
  */
-export function personaExportSourceFromAgent(
-  agent: Agent,
+export function personaExportSourceFromRecord(
+  agent: PersonaRecord,
   username?: string,
 ): PersonaExportSource {
   const authorName = username ?? agent.username
-  const persona = resolveAgentPersona(agent)
+  const persona = resolvePersonaFromRecord(agent)
   return {
     slug: agent.slug,
     name: agent.name,
@@ -793,7 +793,7 @@ export function personaExportSourceFromAgent(
     updatedAt: agent.updatedAt,
     ...(persona ? { persona } : {}),
     ...(() => {
-      const legacy = agent as Agent & {
+      const legacy = agent as PersonaRecord & {
         requiredSkills?: RequiredSkillRef[]
         recommendedSkills?: RequiredSkillRef[]
         optionalSkills?: RequiredSkillRef[]

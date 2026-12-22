@@ -12,7 +12,7 @@ describe('slugify', () => {
     expect(slugify('Research Assistant')).toBe('research-assistant')
   })
   it('collapses repeated separators and trims', () => {
-    expect(slugify('  My--Agent!!  v2 ')).toBe('my-agent-v2')
+    expect(slugify('  My--Persona!!  v2 ')).toBe('my-persona-v2')
   })
   it('falls back to untitled for non-alphanumerics', () => {
     expect(slugify('!!!')).toBe('untitled')
@@ -26,7 +26,7 @@ describe('InMemoryRegistry — agents', () => {
   })
 
   it('creates an agent with a derived slug and creator username', async () => {
-    const agent = await registry.createAgent('localdev', {
+    const agent = await registry.createPersona('localdev', {
       name: 'My Helper',
       description: 'Helps me',
     })
@@ -36,63 +36,63 @@ describe('InMemoryRegistry — agents', () => {
   })
 
   it('makes slugs unique per creator username with a numeric suffix', async () => {
-    const a = await registry.createAgent('localdev', { name: 'Helper', description: 'a' })
-    const b = await registry.createAgent('localdev', { name: 'Helper', description: 'b' })
+    const a = await registry.createPersona('localdev', { name: 'Helper', description: 'a' })
+    const b = await registry.createPersona('localdev', { name: 'Helper', description: 'b' })
     expect(a.slug).toBe('helper')
     expect(b.slug).toBe('helper-2')
   })
 
   it('allows the same slug for different creator usernames', async () => {
-    const a = await registry.createAgent('user-a', { name: 'Helper', description: 'a' })
-    const b = await registry.createAgent('user-b', { name: 'Helper', description: 'b' })
+    const a = await registry.createPersona('user-a', { name: 'Helper', description: 'a' })
+    const b = await registry.createPersona('user-b', { name: 'Helper', description: 'b' })
     expect(a.slug).toBe(b.slug)
   })
 
   it('lists every agent and can filter by creator username', async () => {
-    await registry.createAgent('localdev', { name: 'Secret', description: 'shh' })
-    await registry.createAgent('localdev', { name: 'Open', description: 'hi' })
-    const all = await registry.listAgents({})
+    await registry.createPersona('localdev', { name: 'Secret', description: 'shh' })
+    await registry.createPersona('localdev', { name: 'Open', description: 'hi' })
+    const all = await registry.listPersonas({})
     expect(all.map((a) => a.name)).toEqual(expect.arrayContaining(['Secret', 'Open']))
-    expect(await registry.listAgents({ username: 'someone-else' })).toHaveLength(0)
+    expect(await registry.listPersonas({ username: 'someone-else' })).toHaveLength(0)
   })
 
   it('searches agents by name/description and filters by tag', async () => {
-    await registry.createAgent('localdev', {
+    await registry.createPersona('localdev', {
       name: 'Research Bot',
       description: 'Finds papers',
       tags: ['research'],
     })
-    await registry.createAgent('localdev', {
+    await registry.createPersona('localdev', {
       name: 'Cook Bot',
       description: 'Finds recipes',
       tags: ['cooking'],
     })
-    expect((await registry.listAgents({ search: 'papers' })).map((a) => a.name)).toEqual(['Research Bot'])
-    expect((await registry.listAgents({ tag: 'cooking' })).map((a) => a.name)).toEqual(['Cook Bot'])
+    expect((await registry.listPersonas({ search: 'papers' })).map((a) => a.name)).toEqual(['Research Bot'])
+    expect((await registry.listPersonas({ tag: 'cooking' })).map((a) => a.name)).toEqual(['Cook Bot'])
   })
 
   it('resolves an agent by creator username/slug for any caller', async () => {
-    const agent = await registry.createAgent('owner1', { name: 'Mine', description: 'x' })
-    expect((await registry.getAgentBySlug('owner1', agent.slug))?.id).toBe(agent.id)
-    expect(await registry.getAgentBySlug('owner1', 'no-such-slug')).toBeUndefined()
+    const agent = await registry.createPersona('owner1', { name: 'Mine', description: 'x' })
+    expect((await registry.getPersonaBySlug('owner1', agent.slug))?.id).toBe(agent.id)
+    expect(await registry.getPersonaBySlug('owner1', 'no-such-slug')).toBeUndefined()
   })
 
   it('lets any caller update or delete, audit-logged under the caller username', async () => {
-    const agent = await registry.createAgent('owner-1', { name: 'Mine', description: 'x' })
-    expect((await registry.updateAgent(agent.id, 'intruder', { description: 'changed' }))?.description).toBe('changed')
-    expect(await registry.deleteAgent(agent.id, 'intruder')).toBe(true)
-    expect(await registry.getAgentById(agent.id)).toBeUndefined()
+    const agent = await registry.createPersona('owner-1', { name: 'Mine', description: 'x' })
+    expect((await registry.updatePersona(agent.id, 'intruder', { description: 'changed' }))?.description).toBe('changed')
+    expect(await registry.deletePersona(agent.id, 'intruder')).toBe(true)
+    expect(await registry.getPersonaById(agent.id)).toBeUndefined()
 
     const entries = await registry.listAuditEntries()
     // Newest first
     expect(entries.map((e) => [e.username, e.action])).toEqual([
-      ['intruder', 'agent.delete'],
-      ['intruder', 'agent.update'],
-      ['owner-1', 'agent.create'],
+      ['intruder', 'persona.delete'],
+      ['intruder', 'persona.update'],
+      ['owner-1', 'persona.create'],
     ])
-    expect(entries.find((e) => e.action === 'agent.create')).toMatchObject({ entityType: 'agent', entityId: agent.id, entitySlug: 'mine', entityUsername: 'owner-1' })
+    expect(entries.find((e) => e.action === 'persona.create')).toMatchObject({ entityType: 'persona', entityId: agent.id, entitySlug: 'mine', entityUsername: 'owner-1' })
     // Newest first + username filter
-    expect((await registry.listAuditEntries({ username: 'intruder' })).map((e) => e.action)).toEqual(['agent.delete', 'agent.update'])
+    expect((await registry.listAuditEntries({ username: 'intruder' })).map((e) => e.action)).toEqual(['persona.delete', 'persona.update'])
   })
 
 })
@@ -127,17 +127,17 @@ describe('InMemoryRegistry — skills', () => {
 describe('createSeededRegistry', () => {
   it('seeds a registry with another author', async () => {
     const registry = await createSeededRegistry()
-    const names = (await registry.listAgents({})).map((a) => a.name)
+    const names = (await registry.listPersonas({})).map((a) => a.name)
     expect(names).toContain('Research Assistant')
     expect(names).not.toContain('Alice Private Notes')
-    expect((await registry.listAgents({})).find((a) => a.name === 'Research Assistant')?.username).toBe('alice')
+    expect((await registry.listPersonas({})).find((a) => a.name === 'Research Assistant')?.username).toBe('alice')
     expect((await registry.listSkills({})).length).toBeGreaterThan(0)
-    expect((await registry.getAgentBySlug('localdev', 'local-assistant'))?.name).toBe('Local Assistant')
+    expect((await registry.getPersonaBySlug('localdev', 'local-assistant'))?.name).toBe('Local Assistant')
   })
 
   it('stamps the seeded local agent with the localdev username', async () => {
     const registry = await createSeededRegistry()
-    const mine = await registry.listAgents({ username: 'localdev' })
+    const mine = await registry.listPersonas({ username: 'localdev' })
     expect(mine.map((a) => a.name)).toContain('Local Assistant')
   })
 
@@ -147,7 +147,7 @@ describe('createSeededRegistry', () => {
     expect(skill?.name).toBe(AGENTHUB_MCP_SKILL.name)
     // The instructions are the agent-facing MCP guide.
     expect(skill?.instructions).toContain('get_skill')
-    expect(skill?.instructions).toContain('list_agents')
+    expect(skill?.instructions).toContain('list_persona_records')
     expect(skill?.instructions).toContain('audit log')
     expect(skill?.instructions).not.toContain('use_skill')
   })

@@ -134,7 +134,7 @@ describe('AppFooter version display (#37)', () => {
     expect(wrapper.find('[data-testid="app-version"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="update-instructions-link"]').exists()).toBe(false)
     // Footer itself still renders (brand + nav links).
-    expect(wrapper.text()).toContain('Agent')
+    expect(wrapper.text()).toContain('Persona')
     expect(wrapper.text()).toContain('Integrate via MCP')
   })
 

@@ -12,8 +12,8 @@ import {
   ScanCommand,
 } from '@aws-sdk/lib-dynamodb'
 import type {
-  Agent,
-  AgentRevision,
+  PersonaRecord,
+  PersonaRevision,
   AuditLogEntry,
   Skill,
   SkillRevision,
@@ -24,11 +24,11 @@ import { keys } from '../db/keys.js'
 import {
   RegistryPersistence,
   RegistryService,
-  type AgentListFilter,
+  type PersonaListFilter,
   type SkillListFilter,
 } from './registry.js'
 import {
-  filterAgents,
+  filterPersonas,
   filterSkills,
 } from './service.js'
 
@@ -239,7 +239,7 @@ class DynamoPersistence implements RegistryPersistence {
     })
   }
 
-  private agentItem(agent: Agent): Item {
+  private personaItem(agent: PersonaRecord): Item {
     return compact({
       pk: keys.agent.pk(agent.username),
       sk: keys.agent.sk(agent.id),
@@ -265,10 +265,10 @@ class DynamoPersistence implements RegistryPersistence {
     })
   }
 
-  async putAgentRevision(snapshot: AgentRevision): Promise<void> {
+  async putPersonaRevision(snapshot: PersonaRevision): Promise<void> {
     await this.putItem(
       compact({
-        pk: keys.agentRevision.pk(snapshot.agentId),
+        pk: keys.agentRevision.pk(snapshot.personaId),
         sk: keys.agentRevision.sk(snapshot.revision),
         entityType: 'AGENT_REVISION',
         ...snapshot,
@@ -289,29 +289,29 @@ class DynamoPersistence implements RegistryPersistence {
     )
   }
 
-  private async creatorAgents(username: string): Promise<Agent[]> {
+  private async creatorPersonas(username: string): Promise<PersonaRecord[]> {
     const items = await this.queryPk(keys.agent.pk(username), 'AGENT#')
-    return items.map((i) => stripKeys(i) as unknown as Agent)
+    return items.map((i) => stripKeys(i) as unknown as PersonaRecord)
   }
 
-  async listAgents(filter: AgentListFilter = {}): Promise<Agent[]> {
+  async listPersonas(filter: PersonaListFilter = {}): Promise<PersonaRecord[]> {
     // Creator listings use the creator partition; unfiltered listings scan.
-    const agents: Agent[] = filter.username
-      ? await this.creatorAgents(filter.username)
-      : (await this.scanByEntity('AGENT')).map((i) => stripKeys(i) as unknown as Agent)
-    return filterAgents(agents, filter)
+    const agents: PersonaRecord[] = filter.username
+      ? await this.creatorPersonas(filter.username)
+      : (await this.scanByEntity('AGENT')).map((i) => stripKeys(i) as unknown as PersonaRecord)
+    return filterPersonas(agents, filter)
   }
 
-  async getAgentById(id: string): Promise<Agent | undefined> {
+  async getPersonaById(id: string): Promise<PersonaRecord | undefined> {
     const items = await this.queryGsi1(keys.agent.gsi1pk(id), keys.agent.gsi1sk())
     const item = items[0]
-    return item ? (stripKeys(item) as unknown as Agent) : undefined
+    return item ? (stripKeys(item) as unknown as PersonaRecord) : undefined
   }
 
-  async listAgentRevisions(agentId: string): Promise<AgentRevision[]> {
-    const items = await this.queryPk(keys.agentRevision.pk(agentId), 'REVISION#')
+  async listPersonaRevisions(personaId: string): Promise<PersonaRevision[]> {
+    const items = await this.queryPk(keys.agentRevision.pk(personaId), 'REVISION#')
     return items
-      .map((i) => stripKeys(i) as unknown as AgentRevision)
+      .map((i) => stripKeys(i) as unknown as PersonaRevision)
       .sort((a, b) => a.revision - b.revision)
   }
 
@@ -342,15 +342,15 @@ class DynamoPersistence implements RegistryPersistence {
 
   // ─── RegistryPersistence: writes ────────────────────────────────────────
 
-  async putAgent(agent: Agent): Promise<void> {
-    await this.putItem(this.agentItem(agent))
+  async putPersona(agent: PersonaRecord): Promise<void> {
+    await this.putItem(this.personaItem(agent))
   }
 
   async putSkill(skill: Skill): Promise<void> {
     await this.putItem(this.skillItem(skill))
   }
 
-  async deleteAgentCascade(id: string, username: string): Promise<void> {
+  async deletePersonaCascade(id: string, username: string): Promise<void> {
     const revisions = await this.queryPk(keys.agentRevision.pk(id), 'REVISION#')
     for (const revision of revisions) {
       await this.deleteItem(revision['pk'] as string, revision['sk'] as string)
@@ -366,8 +366,8 @@ class DynamoPersistence implements RegistryPersistence {
     await this.deleteItem(keys.skill.pk(username), keys.skill.sk(id))
   }
 
-  async listCreatorAgentSlugs(username: string): Promise<Array<{ id: string; slug: string }>> {
-    return (await this.creatorAgents(username)).map((a) => ({ id: a.id, slug: a.slug }))
+  async listCreatorPersonaSlugs(username: string): Promise<Array<{ id: string; slug: string }>> {
+    return (await this.creatorPersonas(username)).map((a) => ({ id: a.id, slug: a.slug }))
   }
 
   async listCreatorSkillSlugs(username: string): Promise<Array<{ id: string; slug: string }>> {

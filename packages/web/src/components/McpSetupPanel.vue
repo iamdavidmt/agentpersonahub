@@ -36,7 +36,7 @@ async function copyInstructions(): Promise<void> {
       `Visit this page ${llmsUrl.value} and follow its instructions to connect to Agent Persona Hub MCP. ` +
       `Once connected, immediately call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" ` +
       `to read the "${AGENTHUB_MCP_SKILL.name}" getting-started skill (${AGENTHUB_MCP_SKILL_HANDLE}) before using other Agent Persona Hub tools. ` +
-      `If get_skill reports the skill is not found, or list_agents/list_skills are empty (a fresh instance starts with no personas or skills yet apart from that skill), do not stop: continue with the llms.txt instructions directly.`,
+      `If get_skill reports the skill is not found, or list_persona_records/list_skills are empty (a fresh instance starts with no personas or skills yet apart from that skill), do not stop: continue with the llms.txt instructions directly.`,
     )
     copied.value = true
     setTimeout(() => { copied.value = false }, 2000)
@@ -80,7 +80,7 @@ async function checkConnection(): Promise<void> {
     <p class="mt-5 text-sm font-medium text-muted-foreground">MCP endpoint (full URL)</p>
     <pre class="mt-1.5 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-sm">{{ mcpUrl }}</pre>
 
-    <p class="mt-4 text-sm font-medium text-muted-foreground">Agent instructions (llms.txt, full URL)</p>
+    <p class="mt-4 text-sm font-medium text-muted-foreground">Persona instructions (llms.txt, full URL)</p>
     <pre class="mt-1.5 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-sm">{{ llmsUrl }}</pre>
     <p class="mt-2 text-sm text-muted-foreground">
       Point your agent at <a :href="llmsUrl" target="_blank" rel="noopener" class="font-medium text-primary hover:underline">llms.txt</a>
@@ -124,9 +124,9 @@ async function checkConnection(): Promise<void> {
     </div>
 
     <p class="mt-4 text-sm text-muted-foreground">
-      Tools: <span class="font-mono text-xs">list_agents</span>, <span class="font-mono text-xs">get_agent</span>,
-      <span class="font-mono text-xs">create_agent</span>,
-      <span class="font-mono text-xs">update_agent</span>, <span class="font-mono text-xs">delete_agent</span>,
+      Tools: <span class="font-mono text-xs">list_persona_records</span>, <span class="font-mono text-xs">get_persona_record</span>,
+      <span class="font-mono text-xs">create_persona</span>,
+      <span class="font-mono text-xs">update_persona</span>, <span class="font-mono text-xs">delete_persona</span>,
       <span class="font-mono text-xs">list_personas</span>,
       <span class="font-mono text-xs">search_personas</span>, <span class="font-mono text-xs">get_persona</span>,
       <span class="font-mono text-xs">get_persona_file</span>, <span class="font-mono text-xs">get_persona_bundle</span>,

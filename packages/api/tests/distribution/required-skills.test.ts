@@ -5,7 +5,7 @@ import { createMcpServer } from '../../src/mcp/server.js'
 import { createApp } from '../../src/app.js'
 import { InMemoryRegistry, createSeededRegistry, withUnifiedSkills } from '../../src/store/registry.js'
 import { importPersonaBundle } from '@agenthub/shared'
-import type { Agent } from '@agenthub/shared'
+import type { PersonaRecord } from '@agenthub/shared'
 
 type ToolResult = {
   content: Array<{ type: string; text?: string }>
@@ -21,7 +21,7 @@ function resultJson(result: ToolResult): unknown {
 describe('registry skills', () => {
   it('stores, dedupes and returns skills on create/update', async () => {
     const registry = new InMemoryRegistry()
-    const agent = await registry.createAgent('localdev', {
+    const agent = await registry.createPersona('localdev', {
       name: 'Rob',
       description: 'Advisor',
       skills: [
@@ -33,7 +33,7 @@ describe('registry skills', () => {
       { username: 'alice', slug: 'web-research', name: 'Web Research' },
     ])
 
-    const updated = await registry.updateAgent(agent.id, 'localdev', {
+    const updated = await registry.updatePersona(agent.id, 'localdev', {
       skills: [{ username: 'alice', slug: 'code-review' }],
     })
     expect(updated?.revision).toBe(2)
@@ -43,11 +43,11 @@ describe('registry skills', () => {
 
   it('rejects invalid skill references', async () => {
     const registry = new InMemoryRegistry()
-    await expect(registry.createAgent('localdev', {
+    await expect(registry.createPersona('localdev', {
       name: 'Bad', description: 'x',
       skills: [{ slug: 'Not A Slug!' }],
     })).rejects.toMatchObject({ code: 'INVALID_REQUIRED_SKILL' })
-    await expect(registry.createAgent('localdev', {
+    await expect(registry.createPersona('localdev', {
       name: 'Bad2', description: 'x',
       skills: [{ username: 'Bad User!', slug: 'ok-slug' }],
     })).rejects.toMatchObject({ code: 'INVALID_REQUIRED_SKILL' })
@@ -62,7 +62,7 @@ describe('registry skills', () => {
       requiredSkills: [{ username: 'alice', slug: 'web-research' }, { username: 'alice', slug: 'code-review' }],
       recommendedSkills: [{ username: 'alice', slug: 'code-review' }],
       optionalSkills: [{ slug: 'summarize' }],
-    } as Agent)
+    } as PersonaRecord)
     expect(merged.skills).toEqual([
       { username: 'alice', slug: 'web-research' },
       { username: 'alice', slug: 'code-review' },
@@ -90,7 +90,7 @@ describe('registry skills', () => {
 
   it('seeds the Research Assistant with its skills', async () => {
     const registry = await createSeededRegistry()
-    const agent = await registry.getAgentBySlug('alice', 'research-assistant')
+    const agent = await registry.getPersonaBySlug('alice', 'research-assistant')
     expect(agent?.skills).toEqual(expect.arrayContaining([
       expect.objectContaining({ username: 'alice', slug: 'web-research' }),
       expect.objectContaining({ username: 'alice', slug: 'code-review' }),
@@ -102,7 +102,7 @@ describe('registry skills', () => {
 describe('REST + MCP skills', () => {
   it('round-trips through REST create', async () => {
     const app = createApp({ registry: await createSeededRegistry() })
-    const res = await app.request('/agents', {
+    const res = await app.request('/personas', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -111,10 +111,10 @@ describe('REST + MCP skills', () => {
       }),
     })
     expect(res.status).toBe(201)
-    const agent = await res.json() as Agent
+    const agent = await res.json() as PersonaRecord
     expect(agent.skills?.[0]?.slug).toBe('web-research')
 
-    const bad = await app.request('/agents', {
+    const bad = await app.request('/personas', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'Bad', description: 'x', skills: [{ slug: 'NOPE!' }] }),
@@ -131,18 +131,18 @@ describe('REST + MCP skills', () => {
     await client.connect(ct)
     try {
       const created = resultJson(await client.callTool({
-        name: 'create_agent',
+        name: 'create_persona',
         arguments: {
           name: 'MCP Rob', description: 'Advisor',
           skills: [{ username: 'alice', slug: 'web-research' }],
         },
-      }) as ToolResult) as Agent
+      }) as ToolResult) as PersonaRecord
       expect(created.skills?.[0]?.slug).toBe('web-research')
 
       const updated = resultJson(await client.callTool({
-        name: 'update_agent',
-        arguments: { agentId: created.id, skills: [{ username: 'alice', slug: 'code-review' }] },
-      }) as ToolResult) as Agent
+        name: 'update_persona',
+        arguments: { personaId: created.id, skills: [{ username: 'alice', slug: 'code-review' }] },
+      }) as ToolResult) as PersonaRecord
       expect(updated.revision).toBe(2)
       expect(updated.skills?.[0]?.slug).toBe('code-review')
 
@@ -154,12 +154,12 @@ describe('REST + MCP skills', () => {
       expect(persona.skills?.[0]?.slug).toBe('code-review')
 
       const multi = resultJson(await client.callTool({
-        name: 'create_agent',
+        name: 'create_persona',
         arguments: {
           name: 'Multi MCP', description: 'x',
           skills: [{ username: 'alice', slug: 'code-review' }, { slug: 'summarize' }],
         },
-      }) as ToolResult) as Agent
+      }) as ToolResult) as PersonaRecord
       expect(multi.skills?.map((s) => s.slug)).toEqual(['code-review', 'summarize'])
       const multiPersona = resultJson(await client.callTool({
         name: 'get_persona', arguments: { id: multi.slug },

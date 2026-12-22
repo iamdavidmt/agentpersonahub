@@ -2,9 +2,9 @@ import { Hono } from 'hono'
 import type { Registry } from '../store/registry.js'
 
 /**
- * GET /audit — the audit log: one entry per successful agent/skill mutation
+ * GET /audit — the audit log: one entry per successful persona/skill mutation
  * recording the self-declared username that performed it, newest first.
- * Optional filters: ?username=&entityType=agent|skill&limit= (default 100,
+ * Optional filters: ?username=&entityType=persona|skill&limit= (default 100,
  * clamped to 1..500).
  */
 export function createAuditRoutes(registry: Registry): Hono {
@@ -16,7 +16,7 @@ export function createAuditRoutes(registry: Registry): Hono {
       ? Math.min(rawLimit, 500)
       : 100
     const entityTypeRaw = c.req.query('entityType')
-    const entityType = entityTypeRaw === 'agent' || entityTypeRaw === 'skill'
+    const entityType = entityTypeRaw === 'persona' || entityTypeRaw === 'skill'
       || entityTypeRaw === 'workspace'
       ? entityTypeRaw
       : undefined

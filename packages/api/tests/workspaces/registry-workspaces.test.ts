@@ -29,7 +29,7 @@ describe('Workspaces — registry foundation', () => {
   })
 
   it('treats existing-created assets as global by default', async () => {
-    const agent = await registry.createAgent('alice', { name: 'Researcher', description: 'x' })
+    const agent = await registry.createPersona('alice', { name: 'Researcher', description: 'x' })
     expect(agent.scope).toBe('global')
     expect(agent.workspaceId).toBeUndefined()
     const skill = await registry.createSkill('alice', { name: 'SEO', description: 'x' })
@@ -39,7 +39,7 @@ describe('Workspaces — registry foundation', () => {
 
   it('creates workspace-scoped assets when a workspace context is active', async () => {
     const ws = await registry.createWorkspace('alice', { name: 'Acme' })
-    const agent = await registry.createAgent(
+    const agent = await registry.createPersona(
       'alice',
       { name: 'Acme Writer', description: 'x' },
       { workspaceId: ws.id },
@@ -57,10 +57,10 @@ describe('Workspaces — registry foundation', () => {
 
   it('rejects invalid scope combinations and unknown workspaces', async () => {
     await expect(
-      registry.createAgent('alice', { name: 'Bad', description: 'x', scope: 'workspace' }),
+      registry.createPersona('alice', { name: 'Bad', description: 'x', scope: 'workspace' }),
     ).rejects.toThrowError(expect.objectContaining({ code: 'INVALID_WORKSPACE' }))
     await expect(
-      registry.createAgent('alice', {
+      registry.createPersona('alice', {
         name: 'Bad2', description: 'x', scope: 'global', workspaceId: 'no-such',
       }),
     ).rejects.toThrowError(expect.objectContaining({ code: 'INVALID_SCOPE' }))
@@ -70,18 +70,18 @@ describe('Workspaces — registry foundation', () => {
       }),
     ).rejects.toThrowError(expect.objectContaining({ code: 'WORKSPACE_NOT_FOUND' }))
     await expect(
-      registry.createAgent('alice', { name: 'Bad4', description: 'x' }, { workspaceId: 'gone' }),
+      registry.createPersona('alice', { name: 'Bad4', description: 'x' }, { workspaceId: 'gone' }),
     ).rejects.toThrowError(expect.objectContaining({ code: 'WORKSPACE_NOT_FOUND' }))
   })
 
   it('isolates workspace assets: invisible outside their workspace, visible inside', async () => {
     const acme = await registry.createWorkspace('alice', { name: 'Acme' })
     const smith = await registry.createWorkspace('alice', { name: 'Smith' })
-    const globalAgent = await registry.createAgent('alice', { name: 'Global Helper', description: 'g' })
-    const acmeAgent = await registry.createAgent(
+    const globalAgent = await registry.createPersona('alice', { name: 'Global Helper', description: 'g' })
+    const acmeAgent = await registry.createPersona(
       'alice', { name: 'Acme Helper', description: 'a' }, { workspaceId: acme.id },
     )
-    const smithAgent = await registry.createAgent(
+    const smithAgent = await registry.createPersona(
       'alice', { name: 'Smith Helper', description: 's' }, { workspaceId: smith.id },
     )
     const acmeSkill = await registry.createSkill(
@@ -89,49 +89,49 @@ describe('Workspaces — registry foundation', () => {
     )
 
     // Global context: global only
-    expect((await registry.listAgents({})).map((a) => a.id)).toEqual([globalAgent.id])
+    expect((await registry.listPersonas({})).map((a) => a.id)).toEqual([globalAgent.id])
     expect((await registry.listSkills({})).map((s) => s.id)).toEqual([])
-    expect(await registry.getAgentById(acmeAgent.id)).toBeUndefined()
+    expect(await registry.getPersonaById(acmeAgent.id)).toBeUndefined()
     expect(await registry.getSkillById(acmeSkill.id)).toBeUndefined()
-    expect(await registry.getAgentBySlug('alice', acmeAgent.slug)).toBeUndefined()
+    expect(await registry.getPersonaBySlug('alice', acmeAgent.slug)).toBeUndefined()
 
     // Acme context: global + Acme, never Smith
-    const inAcme = await registry.listAgents({}, { workspaceId: acme.id })
+    const inAcme = await registry.listPersonas({}, { workspaceId: acme.id })
     expect(inAcme.map((a) => a.id).sort()).toEqual([globalAgent.id, acmeAgent.id].sort())
     expect((await registry.listSkills({}, { workspaceId: acme.id })).map((s) => s.id)).toEqual([acmeSkill.id])
-    expect((await registry.getAgentById(acmeAgent.id, { workspaceId: acme.id }))?.id).toBe(acmeAgent.id)
-    expect(await registry.getAgentById(smithAgent.id, { workspaceId: acme.id })).toBeUndefined()
-    expect(await registry.getAgentBySlug('alice', acmeAgent.slug, { workspaceId: acme.id })).toBeDefined()
-    expect(await registry.getAgentBySlug('alice', smithAgent.slug, { workspaceId: acme.id })).toBeUndefined()
+    expect((await registry.getPersonaById(acmeAgent.id, { workspaceId: acme.id }))?.id).toBe(acmeAgent.id)
+    expect(await registry.getPersonaById(smithAgent.id, { workspaceId: acme.id })).toBeUndefined()
+    expect(await registry.getPersonaBySlug('alice', acmeAgent.slug, { workspaceId: acme.id })).toBeDefined()
+    expect(await registry.getPersonaBySlug('alice', smithAgent.slug, { workspaceId: acme.id })).toBeUndefined()
 
     // Explicit filters
-    expect((await registry.listAgents({ scopeKind: 'global' }, { workspaceId: acme.id })).map((a) => a.id))
+    expect((await registry.listPersonas({ scopeKind: 'global' }, { workspaceId: acme.id })).map((a) => a.id))
       .toEqual([globalAgent.id])
-    expect((await registry.listAgents({ scopeKind: 'workspace' }, { workspaceId: acme.id })).map((a) => a.id))
+    expect((await registry.listPersonas({ scopeKind: 'workspace' }, { workspaceId: acme.id })).map((a) => a.id))
       .toEqual([acmeAgent.id])
-    await expect(registry.listAgents({ workspaceId: smith.id }, { workspaceId: acme.id }))
+    await expect(registry.listPersonas({ workspaceId: smith.id }, { workspaceId: acme.id }))
       .rejects.toMatchObject({ code: 'INVALID_SCOPE' })
   })
 
   it('does not let a context update or delete another workspace asset', async () => {
     const acme = await registry.createWorkspace('alice', { name: 'Acme' })
     const smith = await registry.createWorkspace('alice', { name: 'Smith' })
-    const smithAgent = await registry.createAgent(
+    const smithAgent = await registry.createPersona(
       'alice', { name: 'Smith Helper', description: 's' }, { workspaceId: smith.id },
     )
-    expect(await registry.updateAgent(smithAgent.id, 'mallory', { description: 'pwned' }, { workspaceId: acme.id }))
+    expect(await registry.updatePersona(smithAgent.id, 'mallory', { description: 'pwned' }, { workspaceId: acme.id }))
       .toBeNull()
-    expect(await registry.deleteAgent(smithAgent.id, 'mallory', { workspaceId: acme.id })).toBe(false)
-    expect((await registry.getAgentById(smithAgent.id, { workspaceId: smith.id }))?.description).toBe('s')
+    expect(await registry.deletePersona(smithAgent.id, 'mallory', { workspaceId: acme.id })).toBe(false)
+    expect((await registry.getPersonaById(smithAgent.id, { workspaceId: smith.id }))?.description).toBe('s')
   })
 
   it('refuses to move an asset between scopes via update', async () => {
     const ws = await registry.createWorkspace('alice', { name: 'Acme' })
-    const agent = await registry.createAgent('alice', { name: 'Helper', description: 'x' })
+    const agent = await registry.createPersona('alice', { name: 'Helper', description: 'x' })
     await expect(
-      registry.updateAgent(agent.id, 'alice', { scope: 'workspace', workspaceId: ws.id } as never),
+      registry.updatePersona(agent.id, 'alice', { scope: 'workspace', workspaceId: ws.id } as never),
     ).rejects.toThrowError(expect.objectContaining({ code: 'INVALID_SCOPE' }))
-    expect((await registry.getAgentById(agent.id))?.scope).toBe('global')
+    expect((await registry.getPersonaById(agent.id))?.scope).toBe('global')
   })
 })
 
@@ -143,15 +143,15 @@ describe('Workspaces — cloning', () => {
 
   it('clones a global persona into a workspace as an independent copy with provenance', async () => {
     const ws = await registry.createWorkspace('alice', { name: 'Acme Marketing' })
-    const globalAgent = await registry.createAgent('alice', {
+    const globalAgent = await registry.createPersona('alice', {
       name: 'SEO Researcher',
       description: 'Researches SEO',
       persona: { name: 'Sue', bio: 'SEO expert' },
       tags: ['seo'],
     })
-    await registry.updateAgent(globalAgent.id, 'alice', { description: 'Researches SEO deeply' })
+    await registry.updatePersona(globalAgent.id, 'alice', { description: 'Researches SEO deeply' })
 
-    const clone = await registry.cloneAgent(
+    const clone = await registry.clonePersona(
       globalAgent.id, 'bob', { workspaceId: ws.id },
     )
     expect(clone).toBeDefined()
@@ -166,14 +166,14 @@ describe('Workspaces — cloning', () => {
     expect(clone!.sourceAssetId).toBe(globalAgent.id)
     expect(clone!.sourceVersion).toBe(2)
     expect(clone!.clonedAt).toBeTruthy()
-    expect((await registry.listAgentRevisions(clone!.id)).map((r) => r.revision)).toEqual([1])
+    expect((await registry.listPersonaRevisions(clone!.id)).map((r) => r.revision)).toEqual([1])
 
     // Editing the clone does not modify the original, and vice versa.
-    await registry.updateAgent(clone!.id, 'bob', { description: 'Acme-tuned' }, { workspaceId: ws.id })
-    expect((await registry.getAgentById(clone!.id, { workspaceId: ws.id }))?.description).toBe('Acme-tuned')
-    expect((await registry.getAgentById(globalAgent.id))?.description).toBe('Researches SEO deeply')
-    await registry.updateAgent(globalAgent.id, 'alice', { description: 'Global v3' })
-    expect((await registry.getAgentById(clone!.id, { workspaceId: ws.id }))?.description).toBe('Acme-tuned')
+    await registry.updatePersona(clone!.id, 'bob', { description: 'Acme-tuned' }, { workspaceId: ws.id })
+    expect((await registry.getPersonaById(clone!.id, { workspaceId: ws.id }))?.description).toBe('Acme-tuned')
+    expect((await registry.getPersonaById(globalAgent.id))?.description).toBe('Researches SEO deeply')
+    await registry.updatePersona(globalAgent.id, 'alice', { description: 'Global v3' })
+    expect((await registry.getPersonaById(clone!.id, { workspaceId: ws.id }))?.description).toBe('Acme-tuned')
   })
 
   it('clones a global skill into a workspace and duplicates within the workspace', async () => {
@@ -250,7 +250,7 @@ describe('Workspaces — safe deletion', () => {
   it('refuses deletion without confirmation, and refuses non-empty deletion without cascade', async () => {
     const registry = new InMemoryRegistry()
     const ws = await registry.createWorkspace('alice', { name: 'Acme' })
-    await registry.createAgent('alice', { name: 'Acme Helper', description: 'x' }, { workspaceId: ws.id })
+    await registry.createPersona('alice', { name: 'Acme Helper', description: 'x' }, { workspaceId: ws.id })
 
     await expect(registry.deleteWorkspace(ws.id, 'alice', {})).rejects.toThrowError(
       expect.objectContaining({ code: 'CONFIRMATION_REQUIRED' }),
@@ -260,26 +260,26 @@ describe('Workspaces — safe deletion', () => {
     )
     // Nothing was deleted and nothing became global.
     expect((await registry.getWorkspaceById(ws.id))?.name).toBe('Acme')
-    expect((await registry.listAgents({}, { workspaceId: ws.id })).map((a) => a.name)).toEqual(['Acme Helper'])
+    expect((await registry.listPersonas({}, { workspaceId: ws.id })).map((a) => a.name)).toEqual(['Acme Helper'])
 
     const result = await registry.deleteWorkspace(ws.id, 'alice', { confirm: true, cascade: true })
     expect(result).not.toBeNull()
     expect(await registry.getWorkspaceById(ws.id)).toBeUndefined()
-    await expect(registry.listAgents({}, { workspaceId: ws.id }))
+    await expect(registry.listPersonas({}, { workspaceId: ws.id }))
       .rejects.toMatchObject({ code: 'WORKSPACE_NOT_FOUND' })
-    expect(await registry.listAgents({})).toEqual([])
+    expect(await registry.listPersonas({})).toEqual([])
   })
 
   it('deletes an empty workspace with confirmation alone, and leaves globals untouched', async () => {
     const registry = new InMemoryRegistry()
-    const keep = await registry.createAgent('alice', { name: 'Global', description: 'x' })
+    const keep = await registry.createPersona('alice', { name: 'Global', description: 'x' })
     const ws = await registry.createWorkspace('alice', { name: 'Empty' })
     const doomedSkill = await registry.createSkill('alice', { name: 'Doomed', description: 'x' }, { workspaceId: ws.id })
     const result = await registry.deleteWorkspace(ws.id, 'alice', { confirm: true, cascade: true })
     expect(result!.skills).toBe(1)
     await expect(registry.getSkillById(doomedSkill.id, { workspaceId: ws.id }))
       .rejects.toMatchObject({ code: 'WORKSPACE_NOT_FOUND' })
-    expect((await registry.getAgentById(keep.id))?.name).toBe('Global')
+    expect((await registry.getPersonaById(keep.id))?.name).toBe('Global')
     expect(await registry.deleteWorkspace('no-such', 'alice', { confirm: true, cascade: true })).toBeNull()
   })
 

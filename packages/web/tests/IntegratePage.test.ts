@@ -19,7 +19,7 @@ describe('IntegratePage', () => {
     const text = wrapper.text()
     expect(text).toContain('personas://catalog')
     expect(text).toContain('load_persona')
-    expect(text).toContain('get_agent')
+    expect(text).toContain('get_persona_record')
     expect(text).toContain('Identity')
     expect(text).toContain('X-Username')
   })

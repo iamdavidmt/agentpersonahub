@@ -12,8 +12,8 @@ const router = createRouter({
     { path: '/my-personas', redirect: '/personas?filter=mine' },
     { path: '/personas', component: PersonasPage },
     { path: '/personas/new', component: PersonaNewPage },
-    { path: '/:username/:agentSlug/:revisionRef', component: PersonaDetailPage },
-    { path: '/:username/:agentSlug', component: PersonaDetailPage },
+    { path: '/:username/:personaSlug/:revisionRef', component: PersonaDetailPage },
+    { path: '/:username/:personaSlug', component: PersonaDetailPage },
     { path: '/skills/:username/:skillSlug/:revisionRef', component: SkillDetailPage },
     { path: '/skills/:username/:skillSlug', component: SkillDetailPage },
   ],
@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const path = String(url)
     if (path.includes('/versions')) return { ok: true, json: async () => [] }
-    if (path.includes('/agents?scope=mine')) return { ok: true, json: async () => [] }
+    if (path.includes('/personas?scope=mine')) return { ok: true, json: async () => [] }
     return {
       ok: true,
       json: async () => ({
@@ -293,7 +293,7 @@ describe('PersonaNewPage persona form', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string, opts?: { body?: string }) => {
       const path = String(url)
       if (opts?.body) posts.push({ url: path, body: opts.body })
-      if (path.includes('/agents?scope=mine')) return { ok: true, json: async () => [] }
+      if (path.includes('/personas?scope=mine')) return { ok: true, json: async () => [] }
       return { ok: true, json: async () => ({}) }
     }))
     router.push('/personas/new')
@@ -327,7 +327,7 @@ describe('PersonaNewPage persona form', () => {
 
     await wrapper.find('form').trigger('submit.prevent')
     await flushPromises()
-    const create = posts.find((p) => p.url.endsWith('/agents'))
+    const create = posts.find((p) => p.url.endsWith('/personas'))
     expect(create).toBeTruthy()
     const body = JSON.parse(create!.body) as { persona?: { audience?: { primary?: string } } }
     expect(body.persona?.audience?.primary).toBe('Product managers')
@@ -404,7 +404,7 @@ describe('PersonaDetailPage flat-field fallback and empty state', () => {
           id: 'bare-1',
           slug: 'bare-agent',
           username: 'alice',
-          name: 'Bare Agent',
+          name: 'Bare Persona',
           description: 'Just a description',
           tags: [],
           createdAt: '2026-12-17T00:00:00.000Z',

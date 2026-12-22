@@ -1,4 +1,4 @@
-# Universal Agent Persona Specification & Distribution
+# Universal Persona Persona Specification & Distribution
 
 **Define an agent once. Use it anywhere.** A persona created in AgentHub is a
 canonical, harness-independent document. Harnesses (OpenCode, OpenClaw,
@@ -39,7 +39,7 @@ connection setup (config snippets) and file generation.
 ## 1. Canonical persona model
 
 One canonical definition per persona, independent of model provider,
-harness and runtime. The database (`Agent` + `Persona` in
+harness and runtime. The database (`Persona` + `Persona` in
 `@agenthub/shared`) is the system of record; this specification defines the
 portable representation.
 
@@ -97,7 +97,7 @@ so the same export produces identical bytes anywhere.
 
 Export entry points:
 
-- REST: `GET /agents/:id/persona/export?format=zip|bundle|markdown|manifest|manifest-yaml|opencode|openclaw|kilo&revision=latest|<n>`
+- REST: `GET /personas/:id/persona/export?format=zip|bundle|markdown|manifest|manifest-yaml|opencode|openclaw|kilo&revision=latest|<n>`
 - MCP: `get_persona_bundle` (universal | opencode | openclaw | kilo)
 - UI: profile Export menu (`.zip` per format), Source view file inspector
 
@@ -138,7 +138,7 @@ additive within `1.x`; a `2.0` manifest is rejected rather than misread.
 Import accepts `manifest.json` (lossless), `manifest.yaml` + `persona.md`,
 `manifest.yaml` + fragment files, or `persona.md` alone.
 
-**Skill references** are agent-level references (`{slug, username?,
+**Skill references** are persona-level references (`{slug, username?,
 name?, version?}`) — stored on the agent, never inside the canonical
 persona. Bundle manifests list them under `metadata.skills` in YAML
 (`skills` in JSON) without embedding skill content; the legacy tier
@@ -174,7 +174,7 @@ Rules:
 
 - Every content-changing save (UI, REST, MCP) bumps the item's
   `revision` number (1 on creation) and stores an immutable revision
-  snapshot (`GET /agents/:id/revisions` / `GET /skills/:id/revisions`,
+  snapshot (`GET /personas/:id/revisions` / `GET /skills/:id/revisions`,
   readable by any caller). A specific revision is referenced with a
   trailing `/latest` or `/<number>` (or `v<n>`) URL segment (web +
   REST), the `?revision=` parameter on persona export, or the MCP
@@ -197,8 +197,8 @@ canonical persona. Canonical files are never modified by them.
 
 ### OpenCode (`adapters/opencode/<slug>.md`)
 
-Per https://opencode.ai/docs/agents/: Markdown agent files live at
-`~/.config/opencode/agents/<name>.md` (global) or `.opencode/agents/<name>.md`
+Per https://opencode.ai/docs/personas/: Markdown agent files live at
+`~/.config/opencode/personas/<name>.md` (global) or `.opencode/personas/<name>.md`
 (project); the filename is the agent id and the body becomes the system
 prompt. The generated file sets **only** `description` in frontmatter — no
 `model`, `mode`, `tools` or `permissions`, which are runtime configuration
@@ -208,8 +208,8 @@ the user sets in OpenCode itself. Body = the full canonical persona body
 ### Kilo Code (`adapters/kilo/<slug>.md`)
 
 Per Kilo's custom-modes documentation, current Kilo (CLI-based extension)
-uses agent Markdown files: `.kilo/agent/<name>.md` or `.kilo/agents/<name>.md`
-in a project (legacy `.kilocode/agents/` also read), or
+uses agent Markdown files: `.kilo/agent/<name>.md` or `.kilo/personas/<name>.md`
+in a project (legacy `.kilocode/personas/` also read), or
 `~/.config/kilo/agent/<name>.md` globally. The filename is the agent name;
 `description` is shown in the picker and used for delegation; the body is
 the system prompt. We set **only** `description` — no `model`, `mode`,
@@ -235,8 +235,8 @@ generated or overwritten, and no memory/runtime state is included.
 ## 6. MCP distribution
 
 Read-only distribution surface, alongside the management tools
-(`create_*`/`update_*`/`delete_*`, `get_agent_persona`,
-`import_agent_persona`, `clone_agent`/`clone_skill`, and the workspace
+(`create_*`/`update_*`/`delete_*`, `get_persona_bundle`,
+`import_persona_bundle`, `clone_persona`/`clone_skill`, and the workspace
 tools `get_active_workspace`, `select_workspace`, `list_workspaces`,
 `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace`,
 `get_workspace_context`). Distribution is confined to the connection's
@@ -273,14 +273,14 @@ empty lists are expected and the prompt falls back to llms.txt) and
 reconnecting, retrieve manifest + persona + referenced files, apply identity
 and behaviour, preserve the host harness's system instructions and safety
 constraints, and never assume a persona grants permissions or tools. To
-change a persona, use `update_agent` (any caller may update; the change is
+change a persona, use `update_persona` (any caller may update; the change is
 audit-logged under the caller's username). (`GET /llms.txt` documents all
 of this for agents that don't know AgentHub yet.)
 
 ## 7. Security properties
 
 - Read-only distribution tools/resources/prompts; writes go through the
-  agent/skill tools and REST endpoints above.
+  persona/skill tools and REST endpoints above.
 - There is no authentication by design: callers self-declare a username
   (`X-Username`) for attribution. Workspace scope is a context boundary,
   not a credential: the active workspace (`X-Workspace-Id`) is validated

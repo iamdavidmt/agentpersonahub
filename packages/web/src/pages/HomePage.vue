@@ -3,11 +3,11 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import McpSetupPanel from '@/components/McpSetupPanel.vue'
 import { api } from '@/api/client.js'
-import { AGENTHUB_MCP_SKILL_HANDLE, type Agent } from '@agenthub/shared'
+import { AGENTHUB_MCP_SKILL_HANDLE, type Persona } from '@agenthub/shared'
 
 const SHOWCASE_COUNT = 3
 
-const agents = ref<Agent[]>([])
+const agents = ref<PersonaRecord[]>([])
 const loading = ref(true)
 const loadFailed = ref(false)
 
@@ -25,22 +25,22 @@ function sampleRandom<T>(items: readonly T[], count: number): T[] {
 
 // Random personas from the live registry: personas carrying a persona payload are
 // preferred; when none do, any personas are showcased instead.
-const showcase = computed<Agent[]>(() => {
+const showcase = computed<PersonaRecord[]>(() => {
   const withPersona = agents.value.filter((a) => a.persona)
   return sampleRandom(withPersona.length ? withPersona : agents.value, SHOWCASE_COUNT)
 })
 
-function personaSummary(agent: Agent): string {
+function personaSummary(agent: PersonaRecord): string {
   return agent.persona?.identity?.summary || agent.persona?.bio || agent.description
 }
 
-function expertiseLine(agent: Agent): string {
+function expertiseLine(agent: PersonaRecord): string {
   return (agent.persona?.expertise?.primary ?? []).join(', ')
 }
 
 onMounted(async () => {
   try {
-    const list = await api.get<Agent[]>('/agents')
+    const list = await api.get<PersonaRecord[]>('/personas')
     agents.value = Array.isArray(list) ? list : []
   } catch {
     loadFailed.value = true

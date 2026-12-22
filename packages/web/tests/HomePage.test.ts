@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import HomePage from '../src/pages/HomePage.vue'
-import type { Agent } from '@agenthub/shared'
+import type { PersonaRecord } from '@agenthub/shared'
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -17,7 +17,7 @@ function stubAgents(payload: unknown): void {
   stubFetch(async () => ({ ok: true, json: async () => payload }))
 }
 
-const agentFixture = (overrides: Partial<Agent>): Agent => ({
+const agentFixture = (overrides: Partial<PersonaRecord>): PersonaRecord => ({
   id: 'x',
   slug: 'x',
   username: 'ada',
@@ -27,7 +27,7 @@ const agentFixture = (overrides: Partial<Agent>): Agent => ({
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
   ...overrides,
-}) as Agent
+}) as PersonaRecord
 
 beforeEach(() => {
   // Default: empty registry, so the older static tests never hit the network.
@@ -184,7 +184,7 @@ describe('HomePage persona showcase', () => {
         id: `id-${i}`,
         slug: `agent-${i}`,
         username: `user${i}`,
-        name: `Agent ${i}`,
+        name: `Persona ${i}`,
         revision: i + 1,
         persona: { name: `Persona ${i}`, identity: { summary: `Summary ${i}` } },
       }),

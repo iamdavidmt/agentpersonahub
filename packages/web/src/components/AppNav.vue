@@ -38,7 +38,7 @@ onMounted(async () => {
           <RouterLink to="/" class="flex items-center gap-2.5">
             <BrandMark class="h-8 w-8 shrink-0" />
             <span class="font-display text-lg font-bold tracking-tight whitespace-nowrap">
-              Agent <span class="text-brand-accent">Persona</span> Hub
+              Persona <span class="text-brand-accent">Persona</span> Hub
             </span>
           </RouterLink>
           <nav class="hidden md:flex items-center gap-6 text-sm text-muted-foreground">

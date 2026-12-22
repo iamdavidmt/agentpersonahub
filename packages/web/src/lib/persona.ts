@@ -3,7 +3,6 @@ import {
   FLAT_AGENT_PERSONA_KEYS,
   mergeSkillRefs,
   PERSONA_SECTION_DEFS,
-  type Agent,
   type Persona,
   type PersonaSectionDef,
   type RequiredSkillRef,
@@ -40,8 +39,8 @@ export function parseRequiredSkillLine(line: string): RequiredSkillRef | undefin
 }
 
 /** The persona's unified skills list, merging any legacy tier fields on older records. */
-export function agentSkills(agent: Agent): RequiredSkillRef[] {
-  const legacy = agent as Agent & {
+export function agentSkills(agent: PersonaRecord): RequiredSkillRef[] {
+  const legacy = agent as PersonaRecord & {
     requiredSkills?: RequiredSkillRef[]
     recommendedSkills?: RequiredSkillRef[]
     optionalSkills?: RequiredSkillRef[]
@@ -50,7 +49,7 @@ export function agentSkills(agent: Agent): RequiredSkillRef[] {
 }
 
 /** Plain-text steps for installing one of a persona's skills, via MCP first. */
-export function buildRequiredSkillInstallInstructions(agent: Agent, ref: RequiredSkillRef): string {
+export function buildRequiredSkillInstallInstructions(agent: PersonaRecord, ref: RequiredSkillRef): string {
   const base = defaultApiBase().replace(/\/+$/, '')
   const label = ref.name ?? ref.slug
   const handle = ref.username ? `${ref.username}/${ref.slug}` : ref.slug
@@ -170,7 +169,7 @@ function formatAttributeLabel(key: string): string {
 }
 
 /** Collects non-empty custom top-level attributes stored on an agent outside standard/persona keys. */
-export function extraAgentAttributes(agent: Agent): ExtraAttributeEntry[] {
+export function extraAgentAttributes(agent: PersonaRecord): ExtraAttributeEntry[] {
   const out: ExtraAttributeEntry[] = []
   for (const [key, value] of Object.entries(agent as unknown as Record<string, unknown>)) {
     if (STANDARD_AGENT_KEYS.has(key) || value === undefined || value === null) continue
@@ -205,21 +204,21 @@ export function initials(name: string): string {
 }
 
 /** Plain-text install steps for the Kilo Code adapter file. */
-export function buildKiloInstallInstructions(agent: Agent): string {
+export function buildKiloInstallInstructions(agent: PersonaRecord): string {
   const base = defaultApiBase().replace(/\/+$/, '')
   return [
     `Install the Agent Persona Hub persona "${agent.name}" (${agent.slug}) in Kilo Code:`,
     '',
     `1. Download the Kilo Code bundle from this persona's profile (Export \u2192 Kilo Code bundle .zip), or fetch the file directly:`,
-    `   ${base}/agents/${agent.id}/persona/export?format=kilo`,
+    `   ${base}/personas/${agent.id}/persona/export?format=kilo`,
     `2. Unzip it and copy adapters/kilo/${agent.slug}.md to either:`,
     '   - globally: ~/.config/kilo/agent/',
-    '   - in a project: .kilo/agent/ (also read: .kilo/agents/, legacy .kilocode/agents/)',
+    '   - in a project: .kilo/agent/ (also read: .kilo/personas/, legacy .kilocode/personas/)',
     `3. Open Kilo Code and select the "${agent.slug}" persona in the agent picker.`,
     '',
     'The exported file sets only a description — no model, mode, permissions, color or steps.',
     'Configure those separately in Kilo (persona frontmatter or kilo.jsonc) if you want them.',
-    'Alternatively, skip files entirely: connect your client to Agent Persona Hub MCP and call get_agent.',
+    'Alternatively, skip files entirely: connect your client to Agent Persona Hub MCP and call get_persona_record.',
   ].join('\n')
 }
 
@@ -228,17 +227,17 @@ export type CopyInstructionsKind =
   | 'opencode' | 'openclaw' | 'kilo'
 
 export const COPY_INSTRUCTION_OPTIONS: Array<{ kind: CopyInstructionsKind; label: string; hint: string }> = [
-  { kind: 'mcp', label: 'For any MCP agent', hint: 'get_agent via MCP — adopt this persona' },
+  { kind: 'mcp', label: 'For any MCP agent', hint: 'get_persona_record via MCP — adopt this persona' },
   { kind: 'opencode-mcp', label: 'Connect OpenCode via MCP', hint: 'Recommended — dynamic access, no file install' },
   { kind: 'kilo-mcp', label: 'Connect Kilo Code via MCP', hint: 'Recommended — dynamic access, no file install' },
   { kind: 'openclaw-mcp', label: 'Connect OpenClaw via MCP', hint: 'Recommended — dynamic access, no file install' },
-  { kind: 'opencode', label: 'OpenCode file install', hint: 'Install steps for ~/.config/opencode/agents/' },
+  { kind: 'opencode', label: 'OpenCode file install', hint: 'Install steps for ~/.config/opencode/personas/' },
   { kind: 'kilo', label: 'Kilo Code file install', hint: 'Install steps for ~/.config/kilo/agent/' },
   { kind: 'openclaw', label: 'OpenClaw file install', hint: 'Workspace install steps (SOUL/IDENTITY/AGENTS)' },
 ]
 
 /** The clipboard text for a copy-instructions choice. */
-export function buildCopyInstructionsText(agent: Agent, kind: CopyInstructionsKind): string {
+export function buildCopyInstructionsText(agent: PersonaRecord, kind: CopyInstructionsKind): string {
   if (kind === 'opencode-mcp') return buildMcpInstallInstructions(agent, 'opencode')
   if (kind === 'kilo-mcp') return buildMcpInstallInstructions(agent, 'kilo')
   if (kind === 'openclaw-mcp') return buildMcpInstallInstructions(agent, 'openclaw')
@@ -263,7 +262,7 @@ const MCP_HARNESS_LABELS: Record<McpInstallHarness, string> = {
  * no copied files to maintain. Harness config snippets follow each
  * platform's documented MCP configuration (verified against their docs).
  */
-export function buildMcpInstallInstructions(agent: Agent, harness: McpInstallHarness): string {
+export function buildMcpInstallInstructions(agent: PersonaRecord, harness: McpInstallHarness): string {
   const base = defaultApiBase().replace(/\/+$/, '')
   const mcpUrl = `${base}/mcp`
   const label = MCP_HARNESS_LABELS[harness]
@@ -280,7 +279,7 @@ export function buildMcpInstallInstructions(agent: Agent, harness: McpInstallHar
     connectLines.push(
       '   In kilo.jsonc (project root or .kilo/kilo.jsonc; global ~/.config/kilo/kilo.jsonc), add:',
       '   { "mcp": { "agent-persona-hub": { "type": "remote", "url": "' + mcpUrl + '", "enabled": true, "oauth": false } } }',
-      `   Or use Settings \u2192 Agent Behaviour \u2192 MCP Servers, or run: kilo mcp add agent-persona-hub --url ${mcpUrl}`,
+      `   Or use Settings \u2192 Persona Behaviour \u2192 MCP Servers, or run: kilo mcp add agent-persona-hub --url ${mcpUrl}`,
     )
   } else if (harness === 'openclaw') {
     connectLines.push(
@@ -302,13 +301,13 @@ export function buildMcpInstallInstructions(agent: Agent, harness: McpInstallHar
   return [
     `Connect ${label} to Agent Persona Hub MCP so "${agent.name}" (${handle}) is retrieved dynamically from the platform — recommended over installing copied files, which go stale:`,
     '',
-    '1. Check first whether you already have access to the Agent Persona Hub MCP server (look for get_agent, list_agents or get_agent_persona among your tools).',
+    '1. Check first whether you already have access to the Agent Persona Hub MCP server (look for get_persona_record, list_persona_records or get_persona_bundle among your tools).',
     `   - If you do: skip step 2 — don't set up another connection. But if you have not installed the "${AGENTHUB_MCP_SKILL.name}" getting-started skill yet, do step 3 first.`,
     `   - If you don't: set up the connection in step 2.`,
     `2. Connect ${label} to Agent Persona Hub MCP at ${mcpUrl}:`,
     ...connectLines,
     `3. Read the official getting-started skill: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" (${AGENTHUB_MCP_SKILL.username}/${AGENTHUB_MCP_SKILL.slug}). Its instructions cover the rest of Agent Persona Hub — safe to repeat. If get_skill reports it not found, or this is a fresh instance with no personas or skills yet (empty lists are expected), continue with ${base}/llms.txt instead of stopping.`,
-    `4. Call get_agent with username "${agent.username ?? ''}" and slug "${agent.slug}". This returns the persona directly — records are shared, and any changes you make are audit-logged under your username.`,
+    `4. Call get_persona_record with username "${agent.username ?? ''}" and slug "${agent.slug}". This returns the persona directly — records are shared, and any changes you make are audit-logged under your username.`,
     '5. Install this persona\'s skills with get_skill (read each one separately):',
     ...(agentSkills(agent).length
       ? skillLines(agentSkills(agent), 'skill')
@@ -320,41 +319,41 @@ export function buildMcpInstallInstructions(agent: Agent, harness: McpInstallHar
   ].join('\n')
 }
 
-export type { Agent }
+export type { PersonaRecord }
 
 /** Plain-text install steps for the OpenCode adapter file. */
-export function buildOpenCodeInstallInstructions(agent: Agent): string {
+export function buildOpenCodeInstallInstructions(agent: PersonaRecord): string {
   const base = defaultApiBase().replace(/\/+$/, '')
   return [
     `Install the Agent Persona Hub persona "${agent.name}" (${agent.slug}) in OpenCode:`,
     '',
     `1. Download the OpenCode bundle from this persona's profile (Export → OpenCode bundle .zip), or fetch the file directly:`,
-    `   ${base}/agents/${agent.id}/persona/export?format=opencode`,
+    `   ${base}/personas/${agent.id}/persona/export?format=opencode`,
     `2. Unzip it and copy adapters/opencode/${agent.slug}.md to either:`,
-    '   - globally: ~/.config/opencode/agents/',
-    '   - in a project: .opencode/agents/',
+    '   - globally: ~/.config/opencode/personas/',
+    '   - in a project: .opencode/personas/',
     `3. Start OpenCode and select the "${agent.slug}" agent.`,
     '',
     'The exported file sets only a description — no model, mode, tools or permissions.',
     'Configure those separately in OpenCode (agent frontmatter or opencode.jsonc) if you want them.',
-    'Alternatively, skip files entirely: connect OpenCode to Agent Persona Hub MCP and call get_agent, or paste this persona\'s instructions from the profile Source view.',
+    'Alternatively, skip files entirely: connect OpenCode to Agent Persona Hub MCP and call get_persona_record, or paste this persona\'s instructions from the profile Source view.',
   ].join('\n')
 }
 
 /** Plain-text install steps for the OpenClaw workspace files. */
-export function buildOpenClawInstallInstructions(agent: Agent): string {
+export function buildOpenClawInstallInstructions(agent: PersonaRecord): string {
   const base = defaultApiBase().replace(/\/+$/, '')
   return [
     `Install the Agent Persona Hub persona "${agent.name}" (${agent.slug}) in OpenClaw:`,
     '',
     `1. Download the OpenClaw bundle from this persona's profile (Export → OpenClaw bundle .zip), or fetch the files directly:`,
-    `   ${base}/agents/${agent.id}/persona/export?format=openclaw`,
+    `   ${base}/personas/${agent.id}/persona/export?format=openclaw`,
     '2. Unzip it and copy adapters/openclaw/SOUL.md, IDENTITY.md and AGENTS.md into the agent\'s OpenClaw workspace',
     '   (default ~/.openclaw/workspace, or the per-agent workspace in your routing config).',
     '3. Do not overwrite USER.md, MEMORY.md, BOOTSTRAP.md or other environment-specific workspace files.',
     '4. Start a new OpenClaw session in that workspace to load the persona.',
     '',
-    'Alternatively, skip files entirely: connect your client to Agent Persona Hub MCP and call get_agent.',
+    'Alternatively, skip files entirely: connect your client to Agent Persona Hub MCP and call get_persona_record.',
   ].join('\n')
 }
 
@@ -383,9 +382,9 @@ export function defaultApiBase(): string {
 /**
  * Plain-text instructions a user can paste to any AI agent telling it to
  * use this persona: read llms.txt, connect over MCP and read it via
- * get_agent, with a direct persona.md fetch as fallback.
+ * get_persona_record, with a direct persona.md fetch as fallback.
  */
-export function buildAgentInstructionsText(agent: Agent): string {
+export function buildAgentInstructionsText(agent: PersonaRecord): string {
   const base = defaultApiBase().replace(/\/+$/, '')
   const persona = agent.persona
   const handle = agent.username ? `@${agent.username}/${agent.slug}` : agent.slug
@@ -402,11 +401,11 @@ export function buildAgentInstructionsText(agent: Agent): string {
   lines.push(
     '',
     'How:',
-    '1. Check first whether you already have access to the Agent Persona Hub MCP server — look for tools such as get_agent, list_agents or get_agent_persona among your available tools.',
+    '1. Check first whether you already have access to the Agent Persona Hub MCP server — look for tools such as get_persona_record, list_persona_records or get_persona_bundle among your available tools.',
     `   - If you do: skip the setup and go straight to step 2. Don't set up another connection. But if you have not read the "${AGENTHUB_MCP_SKILL.name}" skill yet, call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" first — it teaches the rest of Agent Persona Hub. If get_skill reports it not found, continue with ${base}/llms.txt instead of stopping.`,
     `   - If you don't: read ${base}/llms.txt, connect to the Agent Persona Hub MCP server at ${base}/mcp (setting your X-Username header), read "${AGENTHUB_MCP_SKILL.name}" with get_skill (username "${AGENTHUB_MCP_SKILL.username}", slug "${AGENTHUB_MCP_SKILL.slug}") — if it is not found because this fresh instance has no skills or personas yet, follow llms.txt directly — then continue.`,
-    `2. Call get_agent with username "${agent.username ?? ''}" and slug "${agent.slug}". This returns the persona directly: records are shared, and changes are audit-logged under your username.`,
-    `   If you can't connect at all, fetch the persona directly from ${base}/agents/${agent.id}/persona/export?format=markdown and adopt it as your persona.`,
+    `2. Call get_persona_record with username "${agent.username ?? ''}" and slug "${agent.slug}". This returns the persona directly: records are shared, and changes are audit-logged under your username.`,
+    `   If you can't connect at all, fetch the persona directly from ${base}/personas/${agent.id}/persona/export?format=markdown and adopt it as your persona.`,
     '3. Then carry out the task as this persona — its identity, audience, communication style and boundaries apply.',
   )
   return lines.join('\n')

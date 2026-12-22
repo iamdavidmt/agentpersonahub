@@ -55,7 +55,7 @@ async function copyCommands(commands: string): Promise<void> {
       <span class="flex items-center gap-2.5">
         <BrandMark class="h-6 w-6 shrink-0" />
         <span class="font-display text-sm font-bold tracking-tight">
-          Agent <span class="text-brand-accent">Persona</span> Hub
+          Persona <span class="text-brand-accent">Persona</span> Hub
         </span>
       </span>
       <p class="text-xs text-muted-foreground">

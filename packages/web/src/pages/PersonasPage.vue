@@ -8,8 +8,8 @@ import { useModalDialog } from '@/lib/dialog.js'
 import { agentSkills } from '@/lib/persona.js'
 import {
   exportPersonaBundle,
-  personaExportSourceFromAgent,
-  type Agent,
+  personaExportSourceFromRecord,
+  type Persona,
   type Workspace,
 } from '@agenthub/shared'
 
@@ -30,7 +30,7 @@ const SCOPE_FILTERS: Array<{ id: ScopeKindFilter; label: string }> = [
 
 const route = useRoute()
 const router = useRouter()
-const agents = ref<Agent[]>([])
+const agents = ref<PersonaRecord[]>([])
 const search = ref('')
 const loading = ref(true)
 const error = ref('')
@@ -76,7 +76,7 @@ async function load(): Promise<void> {
     if (scopeKind.value !== 'available') params.set('scopeKind', scopeKind.value)
     if (search.value) params.set('search', search.value)
     const qs = params.toString()
-    agents.value = await api.get<Agent[]>(qs ? `/agents?${qs}` : '/agents')
+    agents.value = await api.get<PersonaRecord[]>(qs ? `/personas?${qs}` : '/personas')
   } catch {
     error.value = 'Could not reach the API. Is `pnpm dev` running?'
   } finally {
@@ -130,7 +130,7 @@ async function importPersona(): Promise<void> {
     files = { 'persona.md': text }
   }
   try {
-    await api.post('/agents/import', { files })
+    await api.post('/personas/import', { files })
     importText.value = ''
     showImport.value = false
     await load()
@@ -156,14 +156,14 @@ function download(filename: string, content: string, type: string): void {
   URL.revokeObjectURL(url)
 }
 
-function exportMarkdown(agent: Agent): void {
-  const bundle = exportPersonaBundle(personaExportSourceFromAgent(agent, agent.username))
+function exportMarkdown(agent: PersonaRecord): void {
+  const bundle = exportPersonaBundle(personaExportSourceFromRecord(agent, agent.username))
   download(`${agent.slug}-persona.md`, bundle.files['persona.md']!, 'text/markdown')
   openMenuId.value = null
 }
 
-function exportBundle(agent: Agent): void {
-  const bundle = exportPersonaBundle(personaExportSourceFromAgent(agent, agent.username))
+function exportBundle(agent: PersonaRecord): void {
+  const bundle = exportPersonaBundle(personaExportSourceFromRecord(agent, agent.username))
   download(`${agent.slug}-persona.json`, JSON.stringify(bundle.files, null, 2), 'application/json')
   openMenuId.value = null
 }
@@ -189,9 +189,9 @@ function onMenuFocusOut(event: FocusEvent): void {
   }
 }
 
-async function remove(agent: Agent): Promise<void> {
+async function remove(agent: PersonaRecord): Promise<void> {
   try {
-    await api.delete(`/agents/${agent.id}`)
+    await api.delete(`/personas/${agent.id}`)
     confirmDeleteId.value = null
     openMenuId.value = null
     await load()
