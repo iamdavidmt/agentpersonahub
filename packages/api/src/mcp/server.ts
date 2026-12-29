@@ -15,6 +15,9 @@ import {
   type Skill,
   exportSkillBundle,
   importSkillBundle,
+  isAllowedSkillFilePath,
+  normalizeSkillFilePath,
+  toSkillFileMetadata,
   SKILL_FILES_GUIDANCE,
 } from '@agenthub/shared'
 import { resolveAppVersion } from '../version.js'
@@ -672,7 +675,33 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
     'get_skill',
     {
       title: 'Get skill',
-      description: 'Read one skill by id, or by creator username + slug. Pass revision ("latest" by default, or a number) to read a specific immutable revision.',
+      description: 'Read one skill by id, or by creator username + slug. Pass revision ("latest" by default, or a number) to read a specific immutable revision. Pass compact=true to omit file contents and return fileManifest metadata for progressive disclosure.',
+      inputSchema: z.object({
+        id: z.string().optional(),
+        username: z.string().optional(),
+        slug: z.string().optional(),
+        revision: revisionSchema,
+        compact: z.boolean().optional().describe('When true, omits file contents and returns fileManifest metadata instead.'),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id, username, slug, revision, compact }) => {
+      const resolved = await resolveSkillRef({ id, username, slug, revision })
+      if ('error' in resolved) return fail(resolved.error)
+      if (!compact) return ok(resolved.skill)
+      const { files, ...rest } = resolved.skill
+      return ok({
+        ...rest,
+        fileManifest: (files ?? []).map(toSkillFileMetadata),
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_skill_files',
+    {
+      title: 'List skill files',
+      description: 'List package file metadata (path, encoding, mimeType, size, hash) for a skill without returning file payloads.',
       inputSchema: z.object({
         id: z.string().optional(),
         username: z.string().optional(),
@@ -681,10 +710,60 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ id, username, slug, revision }) => {
-      const resolved = await resolveSkillRef({ id, username, slug, revision })
+    async ({ id, username: owner, slug, revision }) => {
+      const resolved = await resolveSkillRef({ id, username: owner, slug, revision })
       if ('error' in resolved) return fail(resolved.error)
-      return ok(resolved.skill)
+      return ok({
+        skillId: resolved.skill.id,
+        username: resolved.skill.username,
+        slug: resolved.skill.slug,
+        revision: resolved.skill.revision ?? 1,
+        entrypoint: 'SKILL.md',
+        files: (resolved.skill.files ?? []).map(toSkillFileMetadata),
+      })
+    },
+  )
+
+  server.registerTool(
+    'get_skill_file',
+    {
+      title: 'Get skill file',
+      description: 'Fetch a single file from a skill package by relative path (including "SKILL.md"), with optional revision selection. Returns utf8 text or base64 binary content plus metadata.',
+      inputSchema: z.object({
+        id: z.string().optional(),
+        username: z.string().optional(),
+        slug: z.string().optional(),
+        path: z.string().min(1).describe('Relative path within the skill package (e.g. "SKILL.md", "references/guide.md", "assets/logo.png").'),
+        revision: revisionSchema,
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id, username: owner, slug, path: rawPath, revision }) => {
+      const resolved = await resolveSkillRef({ id, username: owner, slug, revision })
+      if ('error' in resolved) return fail(resolved.error)
+      const normalized = normalizeSkillFilePath(rawPath)
+      if (normalized.toLowerCase() === 'skill.md') {
+        const bundle = exportSkillBundle(resolved.skill, { includeManifest: false })
+        const content = bundle.files['SKILL.md'] ?? ''
+        return ok({
+          path: 'SKILL.md',
+          content,
+          encoding: 'utf8',
+          mimeType: 'text/markdown; charset=utf-8',
+          size: Buffer.byteLength(content, 'utf8'),
+          revision: resolved.skill.revision ?? 1,
+        })
+      }
+      if (!isAllowedSkillFilePath(rawPath)) {
+        return fail(`Invalid file path "${rawPath}".`)
+      }
+      const file = resolved.skill.files?.find((f) => f.path === normalized)
+      if (!file) return fail(`File "${normalized}" not found in skill.`)
+      return ok({
+        ...file,
+        encoding: file.encoding ?? 'utf8',
+        revision: resolved.skill.revision ?? 1,
+      })
     },
   )
 
@@ -702,7 +781,12 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         compatibilityNotes: z.string().optional(),
         scope: z.enum(['global', 'workspace']).optional(),
         workspaceId: z.string().optional(),
-        files: z.array(z.object({ path: z.string(), content: z.string() })).optional().describe(SKILL_FILES_GUIDANCE),
+        files: z.array(z.object({
+          path: z.string(),
+          content: z.string(),
+          encoding: z.enum(['utf8', 'base64']).optional(),
+          mimeType: z.string().optional(),
+        })).optional().describe(SKILL_FILES_GUIDANCE),
       }),
     },
     async (input) => {
@@ -739,7 +823,12 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
         tags: z.array(z.string()).optional(),
         category: z.string().optional(),
         compatibilityNotes: z.string().optional(),
-        files: z.array(z.object({ path: z.string(), content: z.string() })).optional().describe(`Replace all supporting documents. ${SKILL_FILES_GUIDANCE}`),
+        files: z.array(z.object({
+          path: z.string(),
+          content: z.string(),
+          encoding: z.enum(['utf8', 'base64']).optional(),
+          mimeType: z.string().optional(),
+        })).optional().describe(`Replace all supporting documents. ${SKILL_FILES_GUIDANCE}`),
       }),
     },
     async (input) => {
@@ -797,6 +886,8 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
           compatibilityNotes: imported.compatibilityNotes,
           licence: imported.licence as never,
           files: imported.files,
+          frontmatter: imported.frontmatter,
+          provenance: imported.provenance,
           scope,
           workspaceId,
         }, ctx)
@@ -1175,5 +1266,70 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
       }],
     }),
   )
+
+  server.registerResource(
+    'skill_manifest',
+    new ResourceTemplate('skills://{username}/{slug}/manifest', { list: undefined }),
+    { title: 'Skill package manifest', description: 'Metadata and file manifest for a skill package.', mimeType: 'application/json' },
+    async (uri, variables) => {
+      const owner = String(variables['username'] ?? '')
+      const slug = String(variables['slug'] ?? '')
+      const resolved = await resolveSkillRef({ username: owner, slug })
+      if ('error' in resolved) throw new Error(resolved.error)
+      return {
+        contents: [{
+          uri: uri.href,
+          mimeType: 'application/json',
+          text: JSON.stringify({
+            skillId: resolved.skill.id,
+            username: resolved.skill.username,
+            slug: resolved.skill.slug,
+            revision: resolved.skill.revision ?? 1,
+            entrypoint: 'SKILL.md',
+            files: (resolved.skill.files ?? []).map(toSkillFileMetadata),
+          }, null, 2),
+        }],
+      }
+    },
+  )
+
+  server.registerResource(
+    'skill_file',
+    new ResourceTemplate('skills://{username}/{slug}/files/{+path}', { list: undefined }),
+    { title: 'Skill package file', description: 'Read a specific file from a skill package.' },
+    async (uri, variables) => {
+      const owner = String(variables['username'] ?? '')
+      const slug = String(variables['slug'] ?? '')
+      const rawPath = Array.isArray(variables['path'])
+        ? variables['path'].join('/')
+        : String(variables['path'] ?? '')
+      const resolved = await resolveSkillRef({ username: owner, slug })
+      if ('error' in resolved) throw new Error(resolved.error)
+      const normalized = normalizeSkillFilePath(rawPath)
+      if (normalized.toLowerCase() === 'skill.md') {
+        const bundle = exportSkillBundle(resolved.skill, { includeManifest: false })
+        return {
+          contents: [{
+            uri: uri.href,
+            mimeType: 'text/markdown; charset=utf-8',
+            text: bundle.files['SKILL.md'] ?? '',
+          }],
+        }
+      }
+      if (!isAllowedSkillFilePath(rawPath)) {
+        throw new Error(`Invalid file path "${rawPath}".`)
+      }
+      const file = resolved.skill.files?.find((f) => f.path === normalized)
+      if (!file) throw new Error(`File "${normalized}" not found in skill.`)
+      return {
+        contents: [{
+          uri: uri.href,
+          mimeType: file.mimeType ?? 'text/plain; charset=utf-8',
+          ...(file.encoding === 'base64' ? { blob: file.content } : { text: file.content }),
+        }],
+      }
+    },
+  )
+
   return server
 }

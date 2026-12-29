@@ -21,7 +21,7 @@ describe('skill supporting files', () => {
       'export_skill_bundle',
       'import_skill_bundle',
       '`files: [{ "path": "references/guide.md"',
-      '32 files, 256 KB per file',
+      '64 files, 512 KB per file',
     ]) {
       expect(instructions).toContain(needle)
     }
@@ -54,7 +54,7 @@ describe('skill supporting files', () => {
     await expect(registry.createSkill('localdev', {
       name: 'Bad2',
       description: 'bad',
-      files: [{ path: 'README.md', content: 'nope' }],
+      files: [{ path: '/etc/passwd', content: 'nope' }],
     })).rejects.toThrow(/Invalid file path/)
   })
 

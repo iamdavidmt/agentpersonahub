@@ -269,15 +269,45 @@ export interface PersonaRevision extends AssetScopeFields {
 
 // ─── Skill ───────────────────────────────────────────────────────────────────
 
+export type SkillFileEncoding = 'utf8' | 'base64'
+
 /**
- * A supporting document bundled with a skill (e.g. references/spec.md or scripts/setup.sh).
+ * A file bundled within a skill package (e.g. references/spec.md, scripts/setup.sh, assets/logo.png).
  * Paths are relative to the skill root and constrained by validation.
  */
 export interface SkillFile {
-  /** Relative path such as "references/guide.md" or "scripts/check.sh". */
+  /** Relative path such as "references/guide.md", "scripts/check.sh", or "assets/logo.png". */
   path: string
-  /** UTF-8 text content. */
+  /** File content: UTF-8 string when encoding is 'utf8' (or omitted), base64 string when encoding is 'base64'. */
   content: string
+  /** Content encoding. Defaults to 'utf8' for backward compatibility. */
+  encoding?: SkillFileEncoding
+  /** MIME type / content type (e.g. 'text/markdown', 'image/png', 'application/octet-stream'). */
+  mimeType?: string
+  /** Byte size of the decoded file payload. */
+  size?: number
+  /** Content digest (hex) of the decoded file payload. */
+  hash?: string
+  /** Optional external/blob storage reference when payload is stored out-of-line. */
+  storageRef?: string
+}
+
+/** Lightweight file metadata without payload (used for manifests / progressive discovery). */
+export interface SkillFileMetadata {
+  path: string
+  encoding: SkillFileEncoding
+  mimeType: string
+  size: number
+  hash: string
+  storageRef?: string
+}
+
+export interface SkillProvenance {
+  source: 'github' | 'zip' | 'bundle' | 'manual'
+  repo?: string
+  ref?: string
+  path?: string
+  importedAt: string
 }
 
 export interface Skill extends AssetScopeFields {
@@ -292,8 +322,12 @@ export interface Skill extends AssetScopeFields {
   category?: SkillCategory
   compatibilityNotes?: string
   licence?: LicenceId
-  /** Supporting documents (references/*, scripts/*). */
+  /** Package files (arbitrary safe relative paths, text or binary). */
   files?: SkillFile[]
+  /** Preserved SKILL.md frontmatter fields (including optional/unknown Agent Skills metadata). */
+  frontmatter?: Record<string, unknown>
+  /** Import provenance metadata (e.g. GitHub snapshot). */
+  provenance?: SkillProvenance
   /** Draft revision number — see Persona.revision. */
   revision?: number
   createdAt: string
@@ -313,8 +347,12 @@ export interface SkillRevision extends AssetScopeFields {
   category?: SkillCategory
   compatibilityNotes?: string
   licence?: LicenceId
-  /** Supporting documents (references/*, scripts/*). */
+  /** Package files (arbitrary safe relative paths, text or binary). */
   files?: SkillFile[]
+  /** Preserved SKILL.md frontmatter fields. */
+  frontmatter?: Record<string, unknown>
+  /** Import provenance metadata. */
+  provenance?: SkillProvenance
   createdAt: string
   /** Username that saved this revision. */
   username: string

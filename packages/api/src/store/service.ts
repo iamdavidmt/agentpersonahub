@@ -86,6 +86,8 @@ export function buildCreatedSkill(
     ...(input.compatibilityNotes !== undefined ? { compatibilityNotes: input.compatibilityNotes } : {}),
     ...(input.licence !== undefined ? { licence: input.licence } : {}),
     ...(files && files.length > 0 ? { files } : {}),
+    ...(input.frontmatter && Object.keys(input.frontmatter).length > 0 ? { frontmatter: { ...input.frontmatter } } : {}),
+    ...(input.provenance ? { provenance: { ...input.provenance } } : {}),
     scope: scopeFields.scope ?? 'global',
     ...(scopeFields.workspaceId ? { workspaceId: scopeFields.workspaceId } : {}),
     revision: 1,
@@ -175,6 +177,17 @@ export function applySkillPatch(
     const files = canonicalSkillFiles(patch.files)
     if (files && files.length > 0) updated.files = files
     else delete updated.files
+  }
+  if (patch.frontmatter !== undefined) {
+    if (patch.frontmatter && Object.keys(patch.frontmatter).length > 0) {
+      updated.frontmatter = { ...patch.frontmatter }
+    } else {
+      delete updated.frontmatter
+    }
+  }
+  if (patch.provenance !== undefined) {
+    if (patch.provenance) updated.provenance = { ...patch.provenance }
+    else delete updated.provenance
   }
   const changed = fieldsChanged(current, updated, SKILL_CONTENT_FIELDS)
   if (changed) {

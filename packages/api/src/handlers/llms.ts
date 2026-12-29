@@ -201,9 +201,9 @@ so an agent following the skill can read them from the tool response.
 Write references to those files in \`instructions\` (e.g. "See
 \`references/guide.md\`") so readers know what to open.
 
-Paths must be relative under \`references/\` or \`scripts/\`, with no \`..\`,
-absolute paths or backslashes; limits are 32 files, 256 KB per file and
-1 MB total. Invalid paths return a validation error. Skills without files
+Paths must be safe relative paths (arbitrary nested directories allowed, such as \`references/*\`, \`scripts/*\`, \`assets/*\`), with no \`..\`,
+absolute paths or backslashes; limits are 64 files, 512 KB per file and
+4 MB total. Invalid paths return a validation error. Skills without files
 keep working as before.
 
 - \`export_skill_bundle\` returns a files map with \`SKILL.md\` (frontmatter

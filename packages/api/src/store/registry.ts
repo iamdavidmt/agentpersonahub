@@ -19,6 +19,9 @@ import {
   type SkillRevision,
   type Workspace,
   type SkillFile,
+  type SkillProvenance,
+  canonicalSkillFiles,
+  normalizeSkillFilePath,
 } from '@agenthub/shared'
 import {
   applyPersonaPatch,
@@ -176,7 +179,7 @@ export const PERSONA_CONTENT_FIELDS = [
 
 export const SKILL_CONTENT_FIELDS = [
   'name', 'description', 'instructions', 'tags', 'category',
-  'compatibilityNotes', 'licence', 'files',
+  'compatibilityNotes', 'licence', 'files', 'frontmatter',
 ] as const
 
 /** Deep-compares the listed fields of two records (JSON equality). */
@@ -237,6 +240,8 @@ export function skillSnapshot(skill: Skill, username: string, ts: string): Skill
     ...(skill.compatibilityNotes !== undefined ? { compatibilityNotes: skill.compatibilityNotes } : {}),
     ...(skill.licence !== undefined ? { licence: skill.licence } : {}),
     ...(skill.files !== undefined ? { files: clone(skill.files) } : {}),
+    ...(skill.frontmatter !== undefined ? { frontmatter: clone(skill.frontmatter) } : {}),
+    ...(skill.provenance !== undefined ? { provenance: clone(skill.provenance) } : {}),
     createdAt: ts,
     username,
   }
@@ -303,6 +308,10 @@ function skillFromRevision(current: Skill, snap: SkillRevision): Skill {
   else delete next.licence
   if (snap.files !== undefined) next.files = clone(snap.files)
   else delete next.files
+  if (snap.frontmatter !== undefined) next.frontmatter = clone(snap.frontmatter)
+  else delete next.frontmatter
+  if (snap.provenance !== undefined) next.provenance = clone(snap.provenance)
+  else delete next.provenance
   return next
 }
 
@@ -416,6 +425,8 @@ export interface CreateSkillInput {
   compatibilityNotes?: string | undefined
   licence?: LicenceId | undefined
   files?: SkillFile[] | undefined
+  frontmatter?: Record<string, unknown> | undefined
+  provenance?: SkillProvenance | undefined
 }
 
 // ─── Registry interface ──────────────────────────────────────────────────────
@@ -455,6 +466,12 @@ export interface Registry {
   getSkillAtRevision(username: string, slug: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Skill | undefined>
   /** Skill at a revision ref, by id. */
   getSkillRevisionById(id: string, revision: RevisionRef, ctx?: WorkspaceContext): Promise<Skill | undefined>
+  /** Retrieve a single package file from a skill (latest or historical revision). */
+  getSkillFile(id: string, path: string, revision?: RevisionRef, ctx?: WorkspaceContext): Promise<SkillFile | undefined>
+  /** Create or replace a single file in a skill package without overwriting unrelated files. */
+  upsertSkillFile(id: string, username: string, file: SkillFile, ctx?: WorkspaceContext): Promise<Skill | null>
+  /** Remove a single file from a skill package without overwriting unrelated files. */
+  deleteSkillFile(id: string, username: string, path: string, ctx?: WorkspaceContext): Promise<{ skill: Skill; deleted: boolean } | null>
 
   createWorkspace(username: string, input: CreateWorkspaceInput): Promise<Workspace>
   getWorkspaceById(id: string): Promise<Workspace | undefined>
@@ -923,6 +940,54 @@ export class RegistryService implements Registry {
       if (snap) return skillFromRevision(clone(candidate), clone(snap))
     }
     return undefined
+  }
+
+  async getSkillFile(
+    id: string,
+    path: string,
+    revision: RevisionRef = 'latest',
+    ctx?: WorkspaceContext,
+  ): Promise<SkillFile | undefined> {
+    const skill = await this.getSkillRevisionById(id, revision, ctx)
+    if (!skill) return undefined
+    const target = normalizeSkillFilePath(path)
+    return skill.files?.find((f) => f.path === target)
+  }
+
+  async upsertSkillFile(
+    id: string,
+    username: string,
+    file: SkillFile,
+    ctx?: WorkspaceContext,
+  ): Promise<Skill | null> {
+    const context = await this.resolveContext(ctx)
+    const skill = await this.db.getSkillById(id)
+    if (!skill || !this.accessible(skill, context)) return null
+    const [validated] = canonicalSkillFiles([file]) ?? []
+    if (!validated) throw new Error('Invalid skill file.')
+    const existing = skill.files ?? []
+    const nextFiles = [...existing.filter((f) => f.path !== validated.path), validated]
+    return this.updateSkill(id, username, { files: nextFiles }, ctx)
+  }
+
+  async deleteSkillFile(
+    id: string,
+    username: string,
+    path: string,
+    ctx?: WorkspaceContext,
+  ): Promise<{ skill: Skill; deleted: boolean } | null> {
+    const context = await this.resolveContext(ctx)
+    const skill = await this.db.getSkillById(id)
+    if (!skill || !this.accessible(skill, context)) return null
+    const target = normalizeSkillFilePath(path)
+    const existing = skill.files ?? []
+    const nextFiles = existing.filter((f) => f.path !== target)
+    if (nextFiles.length === existing.length) {
+      return { skill: withScope(skill), deleted: false }
+    }
+    const updated = await this.updateSkill(id, username, { files: nextFiles }, ctx)
+    if (!updated) return null
+    return { skill: updated, deleted: true }
   }
 
   // Workspaces ──────────────────────────────────────────────────────────────

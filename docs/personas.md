@@ -189,21 +189,19 @@ distribution (tools/resources above), composition/delegation (the
 
 ## Skill supporting documents
 
-Skills can include supporting text files alongside `instructions`/`SKILL.md` content:
+Skills support full Agent Skills-compatible packages alongside `instructions`/`SKILL.md` content:
 
-- `references/*` — reference material (specs, guides, examples)
-- `scripts/*` — helper scripts or executable notes
+- `references/*`, `scripts/*`, `assets/*`, or any safe nested relative path (text `utf8` or binary `base64`)
 
 Constraints:
-- paths must be relative and stay under `references/` or `scripts/` (`references/guides/setup.md` is fine; `README.md`, `/etc/passwd` and `../secret` are not)
-- `..`, absolute paths, backslashes, and duplicate paths are rejected
-- at most 32 files, 256 KB per file and 1 MB total (UTF-8 bytes)
-- files are stored as UTF-8 text in the skill record and included in revision snapshots
-- export/import bundles include these files and round-trip them via `manifest.json` + `SKILL.md`
+- paths must be safe relative paths (no `..`, absolute paths, backslashes, null bytes, drive letters, duplicate normalized paths, or reserved `SKILL.md`/`manifest.json` overrides)
+- default limits: at most 64 files, 512 KB per file, and 4 MB total
+- files carry `path`, `encoding`, `mimeType`, `size`, and `hash` metadata; large/binary files are chunked outside the main DynamoDB metadata item to stay under the 400 KB item limit and are included in immutable revision snapshots
+- export/import bundles (JSON, ZIP, portable ZIP without `manifest.json`, and GitHub snapshot import) round-trip nested and binary files without loss; legacy Markdown-only skills and `{path, content}` files remain backward compatible without manual migration
 
-Authoring: pass `files: [{path, content}]` on create/update (MCP `create_skill`/`update_skill` or REST `POST`/`PUT /skills`). Passing `files` on update **replaces the whole set** — resend files you want to keep. `get_skill` returns the array, so agents can read bundled material directly from the tool response; mention paths in `instructions` (e.g. "See `references/checklist.md`") so readers know what to open. The web UI's New/Edit skill form has `+ Reference` and `+ Script` buttons, inline path/content editing and validation feedback; the skill detail page lists each file with a Download link. Skills without supporting files are unaffected.
+Authoring: pass `files: [{path, content, encoding?}]` on create/update (MCP `create_skill`/`update_skill` or REST `POST`/`PUT /skills`), or manage individual files via `GET/PUT/DELETE /skills/:id/files/*`. Passing `files` on `PUT /skills/:id` **replaces the whole set** — resend files you want to keep. `get_skill` returns the array by default (or pass `compact: true` + `list_skill_files` / `get_skill_file` for progressive disclosure). The web UI's New/Edit skill form includes a hierarchical package explorer/editor with multi-file upload and binary preview; the skill detail page previews/downloads files and portable ZIPs.
 
 API/MCP surfaces:
-- REST: `POST/PUT /skills` accept `files: [{path, content}]`; `GET /skills/:id/export?format=json|zip|markdown`; `POST /skills/import` with a `files` map
-- MCP: `create_skill`/`update_skill` accept `files`; `get_skill` returns them; `export_skill_bundle` and `import_skill_bundle` round-trip portable bundles
+- REST: `POST/PUT /skills` accept `files`; `GET /skills/:id/files` and `GET/PUT/DELETE /skills/:id/files/*` manage individual files; `GET /skills/:id/export?format=json|zip|markdown&portable=true`; `POST /skills/import` (JSON or ZIP); `POST /skills/import/github` (public GitHub repo/subdirectory snapshot)
+- MCP: `create_skill`/`update_skill` accept `files`; `get_skill` (with optional `compact: true`), `list_skill_files`, `get_skill_file`, `export_skill_bundle`, `import_skill_bundle`, and `skills://{username}/{slug}/manifest` + `skills://{username}/{slug}/files/{+path}` resources
 - Persona-facing help: `GET /llms.txt` and the installed `agentpersonahub/using-agent-persona-hub` bootstrap skill document the same rules and tool names.

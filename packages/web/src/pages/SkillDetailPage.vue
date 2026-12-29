@@ -4,6 +4,7 @@ import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { api, currentWorkspaceId, setWorkspaceId } from '@/api/client.js'
 import { fetchWorkspaces, scopeLabel, workspaceNameMap } from '@/lib/workspace.js'
 import type { Skill, SkillFile, Workspace } from '@agenthub/shared'
+import SkillPackageExplorer from '@/components/SkillPackageExplorer.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -211,22 +212,43 @@ watch(
       </section>
 
       <section v-if="skill.files?.length" class="mt-10 border-t border-border pt-5" data-testid="skill-files">
-        <h2 class="text-lg font-semibold">Supporting documents</h2>
-        <p class="mt-2 text-sm text-muted-foreground">Bundled files available to agents using this skill.</p>
-        <div class="mt-4 space-y-4">
-          <details v-for="file in skill.files" :key="file.path" class="rounded-md border border-border bg-background">
-            <summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-mono">
-              <span>{{ file.path }}</span>
-              <a
-                :href="downloadHref(file)"
-                :download="downloadName(file.path)"
-                data-action="download-file"
-                class="shrink-0 text-xs font-medium text-primary hover:underline"
-                @click.stop
-              >Download</a>
-            </summary>
-            <pre class="overflow-x-auto border-t border-border bg-muted/60 p-4 text-sm">{{ file.content }}</pre>
-          </details>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-semibold">Skill package</h2>
+            <p class="mt-1 text-sm text-muted-foreground">Bundled files available to agents using this skill.</p>
+          </div>
+          <div class="flex gap-2">
+            <a
+              :href="`/api/skills/${skill.id}/export?format=zip&portable=true`"
+              data-action="export-zip"
+              class="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+            >Download ZIP</a>
+          </div>
+        </div>
+        <div v-if="skill.provenance" data-testid="skill-provenance" class="mt-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          Imported via {{ skill.provenance.source }}
+          <template v-if="skill.provenance.repo"> from <code>{{ skill.provenance.repo }}</code></template>
+          <template v-if="skill.provenance.ref"> ({{ skill.provenance.ref }})</template>
+          <template v-if="skill.provenance.path"> — subpath <code>{{ skill.provenance.path }}</code></template>
+        </div>
+        <div class="mt-4">
+          <SkillPackageExplorer
+            :files="skill.files"
+            :editable="false"
+            :skill-name="skill.name"
+            :instructions="skill.instructions"
+          />
+        </div>
+        <div class="mt-4 space-y-2">
+          <div v-for="file in skill.files" :key="file.path" class="flex items-center justify-between rounded-md border border-border px-3 py-2 text-xs font-mono">
+            <span>{{ file.path }}</span>
+            <a
+              :href="downloadHref(file)"
+              :download="downloadName(file.path)"
+              data-action="download-file"
+              class="shrink-0 font-sans font-medium text-primary hover:underline"
+            >Download</a>
+          </div>
         </div>
       </section>
 

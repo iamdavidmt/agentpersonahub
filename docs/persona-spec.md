@@ -150,25 +150,27 @@ skill-free. Profiles list each tier; read each referenced skill with
 before relying on the agent — required skills first, recommended and
 optional ones as the task needs them. Skills grant no permissions.
 
-## 3.1 Skill bundles (supporting documents)
+## 3.1 Skill packages (Agent Skills compatible)
 
-Skills are portable as a small bundle rooted at `SKILL.md`:
+Skills are portable as an Agent Skills-compatible package rooted at `SKILL.md`:
 
 ```text
 <skill>/
-├── manifest.json          # format=agenthub-skill, metadata + file list
-├── SKILL.md               # frontmatter + instructions body
-├── references/...         # optional supporting docs
-└── scripts/...            # optional helper scripts
+├── SKILL.md               # frontmatter (name, description, optional/unknown metadata) + instructions body
+├── manifest.json          # optional AgentHub manifest (format=agenthub-skill, metadata + fileEntries)
+├── references/...         # optional reference docs
+├── scripts/...            # optional helper scripts
+└── assets/...             # optional nested text or binary assets
 ```
 
 Rules:
-- only `references/*` and `scripts/*` supporting paths are allowed
-- paths are normalized, deduped, and must not traverse (`..`, absolute, backslash)
-- at most 32 files, 256 KB per file and 1 MB total (UTF-8 bytes)
-- authoring sends `files: [{path, content}]` on create/update; an update with `files` replaces the whole set, and `get_skill` returns the stored array
-- export/import round-trips supporting files without loss
-- JSON manifest and markdown frontmatter carry the same core metadata; `manifest.json` is the machine-readable source of truth
+- arbitrary nested safe relative paths are allowed (no `..`, absolute paths, backslashes, null bytes, drive letters, or reserved `SKILL.md`/`manifest.json` overrides)
+- paths are normalized and deduped
+- text (`utf8`) and binary (`base64`) files are supported with `mimeType`, `size`, and `hash` metadata
+- default limits: at most 64 files, 512 KB per file, and 4 MB total (configurable)
+- authoring sends `files: [{path, content, encoding?}]` on create/update (legacy `{path, content}` strings remain valid); an update with `files` replaces the whole set, or individual files can be updated/deleted via `/skills/:id/files/*`
+- large/binary payloads are externalized out-of-line in DynamoDB (`SKILL_BLOB` chunks) to respect the 400 KB item limit
+- export/import (JSON, portable ZIP, GitHub snapshot) round-trips nested and binary files without loss; `SKILL.md` frontmatter preserves optional/unknown fields
 
 ## 4. Versioning
 

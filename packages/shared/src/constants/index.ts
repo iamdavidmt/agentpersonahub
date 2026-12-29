@@ -92,7 +92,7 @@ You are connected to Agent Persona Hub over MCP (Streamable HTTP, or stdio in lo
 
 A skill can bundle text files alongside its instructions (exported as SKILL.md): references/* for guides, specs and examples, scripts/* for helper scripts. Pass them as files: [{ "path": "references/guide.md", "content": "…" }] to create_skill, or pass files to update_skill to replace the whole set. get_skill returns the files array, so an agent following the skill can open each file from the tool response.
 
-Rules: relative paths under references/ or scripts/ only — no .., absolute paths or backslashes; at most 32 files, 256 KB per file and 1 MB total. Invalid paths are rejected with a validation error. Skills without supporting files keep working exactly as before; write references to bundled files in instructions (for example "See references/guide.md") so readers know what to open.
+Rules: safe relative paths only (arbitrary nested directories allowed, such as references/, scripts/, assets/) — no .., absolute paths or backslashes; at most 64 files, 512 KB per file and 4 MB total. Invalid paths are rejected with a validation error. Skills without supporting files keep working exactly as before; write references to bundled files in instructions (for example "See references/guide.md") so readers know what to open.
 
 export_skill_bundle returns a files map with SKILL.md (frontmatter + body), manifest.json (with a bundle-format field) and every supporting file; import_skill_bundle recreates a skill from that map. REST equivalents: GET /skills/:id/export?format=json|zip|markdown and POST /skills/import. In the web UI the same files can be added on the New/Edit skill form and opened or downloaded on the skill detail page.
 
