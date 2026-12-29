@@ -90,17 +90,22 @@ You are connected to Agent Persona Hub over MCP (Streamable HTTP, or stdio in lo
 
 ## Skills with supporting documents
 
-A skill can bundle text files alongside its instructions (exported as SKILL.md): references/* for guides, specs and examples, scripts/* for helper scripts. Pass them as files: [{ "path": "references/guide.md", "content": "…" }] to create_skill, or pass files to update_skill to replace the whole set. get_skill returns the files array, so an agent following the skill can open each file from the tool response.
+A skill can bundle text (utf8) and binary (base64) files alongside its instructions (exported as SKILL.md): references/*, scripts/*, assets/*, or any safe nested relative path. Pass them as files: [{ "path": "references/guide.md", "content": "…", "encoding": "utf8" }] to create_skill, or pass files to update_skill to replace the whole set.
+
+For progressive disclosure on large skill packages:
+- Call get_skill with compact: true to omit file payloads and receive fileManifest metadata (path, encoding, mimeType, size, hash).
+- Call list_skill_files to inspect a skill's package file manifest, or get_skill_file (with path, including "SKILL.md", and optional revision) to fetch a single file on demand.
+- You can also read skills://<username>/<slug>/manifest and skills://<username>/<slug>/files/<path> MCP resources.
 
 Rules: safe relative paths only (arbitrary nested directories allowed, such as references/, scripts/, assets/) — no .., absolute paths or backslashes; at most 64 files, 512 KB per file and 4 MB total. Invalid paths are rejected with a validation error. Skills without supporting files keep working exactly as before; write references to bundled files in instructions (for example "See references/guide.md") so readers know what to open.
 
-export_skill_bundle returns a files map with SKILL.md (frontmatter + body), manifest.json (with a bundle-format field) and every supporting file; import_skill_bundle recreates a skill from that map. REST equivalents: GET /skills/:id/export?format=json|zip|markdown and POST /skills/import. In the web UI the same files can be added on the New/Edit skill form and opened or downloaded on the skill detail page.
+export_skill_bundle returns a files map with SKILL.md (frontmatter + body), manifest.json (with a bundle-format field) and every supporting file; import_skill_bundle recreates a skill from that map. REST equivalents: GET /skills/:id/export?format=json|zip|markdown&portable=true, GET /skills/:id/files, GET|PUT|DELETE /skills/:id/files/*, POST /skills/import (JSON or ZIP), and POST /skills/import/github (public GitHub repo/subdir snapshot). In the web UI the same files can be added or uploaded on the New/Edit skill form and previewed or downloaded on the skill detail page.
 
 ## Tools reference
 
 Personas: list_persona_records, get_persona_record, create_persona, update_persona, delete_persona, get_persona_bundle, import_persona_bundle, clone_persona.
 Personas: list_personas, search_personas, get_persona, get_persona_file, get_persona_bundle; resources personas://...; prompts get_started, load_persona.
-Skills: list_skills, get_skill, create_skill, update_skill, delete_skill, clone_skill, export_skill_bundle, import_skill_bundle.
+Skills: list_skills, get_skill (supports compact: true), list_skill_files, get_skill_file, create_skill, update_skill, delete_skill, clone_skill, export_skill_bundle, import_skill_bundle; resources skills://<username>/<slug>/manifest, skills://<username>/<slug>/files/<path>.
 Workspaces: get_active_workspace, select_workspace, list_workspaces, get_workspace, create_workspace, update_workspace, delete_workspace, get_workspace_context.
 
 Everything created or changed through MCP is immediately visible over REST and in the web UI, and vice versa. If a tool you expect is missing, you are probably not connected to this MCP server — reconnect (see llms.txt on the same host as the MCP endpoint) rather than guessing an API.`,

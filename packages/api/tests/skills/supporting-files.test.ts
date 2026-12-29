@@ -20,6 +20,8 @@ describe('skill supporting files', () => {
     for (const needle of [
       'export_skill_bundle',
       'import_skill_bundle',
+      'list_skill_files',
+      'get_skill_file',
       '`files: [{ "path": "references/guide.md"',
       '64 files, 512 KB per file',
     ]) {
