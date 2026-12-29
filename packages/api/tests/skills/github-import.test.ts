@@ -21,6 +21,13 @@ describe('GitHub skill snapshot import (Phase 4)', () => {
       path: 'skills/my-skill',
     })
 
+    expect(parseGitHubSkillSource({ url: 'https://github.com/acme/skills/blob/main/skills/my-skill/SKILL.md' })).toEqual({
+      owner: 'acme',
+      repo: 'skills',
+      ref: 'main',
+      path: 'skills/my-skill',
+    })
+
     expect(() => parseGitHubSkillSource({ url: 'https://evil.com/acme/skills' })).toThrow(GitHubImportError)
     expect(() => parseGitHubSkillSource({ repo: 'acme/skills', path: '../secrets' })).toThrow(GitHubImportError)
   })
@@ -97,5 +104,80 @@ describe('GitHub skill snapshot import (Phase 4)', () => {
         { fetchFn: mockFetchForZip(evilZip) },
       ),
     ).rejects.toThrow(/Invalid ZIP entry path/)
+  })
+
+  it('imports a subdirectory from a large repo ZIP with many unrelated files', async () => {
+    const files: Record<string, string> = {
+      'acme-monorepo-abc/skills/target/SKILL.md': '---\nname: "Target"\ndescription: "In big repo"\n---\n',
+      'acme-monorepo-abc/skills/target/references/guide.md': '# Guide',
+    }
+    for (let i = 0; i < 150; i++) {
+      files[`acme-monorepo-abc/other-packages/pkg-${i}/file.txt`] = `unrelated ${i}`
+    }
+    const bigZip = zipStore(files)
+
+    const imported = await importSkillFromGitHub(
+      { repo: 'acme/monorepo', path: 'skills/target' },
+      { fetchFn: mockFetchForZip(bigZip) },
+    )
+    expect(imported.name).toBe('Target')
+    expect(imported.files?.map((f) => f.path)).toEqual(['references/guide.md'])
+  })
+
+  it('imports a subdirectory via GitHub Contents API without downloading the full repo zipball', async () => {
+    const mockContentsFetch: FetchLike = async (input) => {
+      const url = String(input)
+      if (url.includes('/zipball')) {
+        throw new Error('Should not download zipball when Contents API succeeds')
+      }
+      if (url.endsWith('/contents/skills/my-skill?ref=main')) {
+        return new Response(
+          JSON.stringify([
+            {
+              type: 'file',
+              name: 'SKILL.md',
+              path: 'skills/my-skill/SKILL.md',
+              size: 56,
+              download_url: 'https://raw.githubusercontent.com/acme/big-repo/main/skills/my-skill/SKILL.md',
+            },
+            {
+              type: 'dir',
+              name: 'scripts',
+              path: 'skills/my-skill/scripts',
+            },
+          ]),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (url.endsWith('/contents/skills/my-skill/scripts?ref=main')) {
+        return new Response(
+          JSON.stringify([
+            {
+              type: 'file',
+              name: 'run.sh',
+              path: 'skills/my-skill/scripts/run.sh',
+              size: 7,
+              download_url: 'https://raw.githubusercontent.com/acme/big-repo/main/skills/my-skill/scripts/run.sh',
+            },
+          ]),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (url.endsWith('/SKILL.md')) {
+        return new Response('---\nname: "Contents Skill"\ndescription: "Via API"\n---\n', { status: 200 })
+      }
+      if (url.endsWith('/run.sh')) {
+        return new Response('echo hi', { status: 200 })
+      }
+      return new Response('not found', { status: 404 })
+    }
+
+    const imported = await importSkillFromGitHub(
+      { url: 'https://github.com/acme/big-repo/tree/main/skills/my-skill' },
+      { fetchFn: mockContentsFetch },
+    )
+    expect(imported.name).toBe('Contents Skill')
+    expect(imported.files?.map((f) => f.path)).toEqual(['scripts/run.sh'])
+    expect(imported.files?.[0]?.content).toBe('echo hi')
   })
 })

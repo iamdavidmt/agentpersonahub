@@ -40,14 +40,25 @@ function validateRawZipPath(rawName: string): string {
   return trimmed
 }
 
+interface CentralEntry {
+  path: string
+  method: number
+  compressedSize: number
+  uncompressedSize: number
+  localHeaderOffset: number
+}
+
 /**
  * Parse a ZIP archive (store method 0 and deflate method 8) into a map of
  * validated relative paths -> raw Uint8Array payloads.
  * Enforces zip-slip protection and uncompressed size/count limits.
+ * When `subPath` is provided, only entries under `<subPath>/` are extracted
+ * and counted against package limits (after unwrapping a single top-level dir).
  */
 export function parseZipEntries(
   zipBytes: Uint8Array,
   limits?: Partial<SkillPackageLimits>,
+  subPath?: string,
 ): Record<string, Uint8Array> {
   const resolved = resolveSkillPackageLimits(limits ?? DEFAULT_SKILL_PACKAGE_LIMITS)
   const maxEntries = resolved.maxFiles + 16
@@ -68,7 +79,7 @@ export function parseZipEntries(
   const centralSize = view.getUint32(eocdOffset + 12, true)
   const centralOffset = view.getUint32(eocdOffset + 16, true)
 
-  if (entryCount > maxEntries) {
+  if (!subPath && entryCount > maxEntries) {
     throw new SkillImportError(`ZIP archive contains too many entries (max ${resolved.maxFiles} package files).`)
   }
   if (centralOffset + centralSize > eocdOffset) {
@@ -76,9 +87,8 @@ export function parseZipEntries(
   }
 
   const decoder = new TextDecoder('utf-8', { fatal: false })
-  const rawEntries: Array<{ path: string; data: Uint8Array }> = []
+  const rawMeta: CentralEntry[] = []
   let cursor = centralOffset
-  let totalBytes = 0
 
   for (let i = 0; i < entryCount; i++) {
     if (cursor + 46 > centralOffset + centralSize) {
@@ -107,64 +117,84 @@ export function parseZipEntries(
     const safeName = validateRawZipPath(rawName)
     if (safeName.endsWith('/')) continue
 
-    if (uncompressedSize > maxEntryBytes) {
-      throw new SkillImportError(`ZIP entry "${safeName}" exceeds the ${maxEntryBytes} byte limit.`)
-    }
-    totalBytes += uncompressedSize
-    if (totalBytes > maxTotalBytes) {
-      throw new SkillImportError(`ZIP archive total uncompressed size exceeds the ${resolved.maxTotalBytes} byte limit.`)
-    }
-
-    if (localHeaderOffset + 30 > centralOffset) {
-      throw new SkillImportError(`Invalid ZIP archive: bad local header offset for "${safeName}".`)
-    }
-    if (view.getUint32(localHeaderOffset, true) !== LOCAL_FILE_SIG) {
-      throw new SkillImportError(`Invalid ZIP archive: bad local header signature for "${safeName}".`)
-    }
-    const localNameLen = view.getUint16(localHeaderOffset + 26, true)
-    const localExtraLen = view.getUint16(localHeaderOffset + 28, true)
-    const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen
-    const dataEnd = dataStart + compressedSize
-    if (dataEnd > centralOffset) {
-      throw new SkillImportError(`Invalid ZIP archive: truncated payload for "${safeName}".`)
-    }
-
-    const compressed = zipBytes.subarray(dataStart, dataEnd)
-    let data: Uint8Array
-    if (method === 0) {
-      data = new Uint8Array(compressed)
-    } else if (method === 8) {
-      data = new Uint8Array(inflateRawSync(compressed, { maxOutputLength: maxEntryBytes }))
-    } else {
-      throw new SkillImportError(`Unsupported ZIP compression method (${method}) for "${safeName}".`)
-    }
-
-    if (data.length > maxEntryBytes) {
-      throw new SkillImportError(`ZIP entry "${safeName}" exceeds the ${maxEntryBytes} byte limit.`)
-    }
-    rawEntries.push({ path: safeName, data })
+    rawMeta.push({
+      path: safeName,
+      method,
+      compressedSize,
+      uncompressedSize,
+      localHeaderOffset,
+    })
   }
 
   // Strip a single common top-level directory (e.g. GitHub/macOS archive wrapper)
   // if SKILL.md is not already at the root.
-  let entries = rawEntries
-  const hasRootSkillMd = rawEntries.some((e) => e.path.toLowerCase() === 'skill.md')
-  if (!hasRootSkillMd && rawEntries.length > 0) {
-    const firstSlash = rawEntries[0]!.path.indexOf('/')
+  let meta = rawMeta
+  const hasRootSkillMd = rawMeta.some((e) => e.path.toLowerCase() === 'skill.md')
+  if (!hasRootSkillMd && rawMeta.length > 0) {
+    const firstSlash = rawMeta[0]!.path.indexOf('/')
     if (firstSlash > 0) {
-      const prefix = rawEntries[0]!.path.slice(0, firstSlash + 1)
-      if (rawEntries.every((e) => e.path.startsWith(prefix) && e.path.length > prefix.length)) {
-        entries = rawEntries.map((e) => ({ path: e.path.slice(prefix.length), data: e.data }))
+      const prefix = rawMeta[0]!.path.slice(0, firstSlash + 1)
+      if (rawMeta.every((e) => e.path.startsWith(prefix) && e.path.length > prefix.length)) {
+        meta = rawMeta.map((e) => ({ ...e, path: e.path.slice(prefix.length) }))
       }
     }
   }
 
+  if (subPath) {
+    const subPrefix = `${subPath.replace(/^\/+|\/+$/g, '')}/`
+    meta = meta
+      .filter((e) => e.path.startsWith(subPrefix) && e.path.length > subPrefix.length)
+      .map((e) => ({ ...e, path: e.path.slice(subPrefix.length) }))
+  }
+
+  if (meta.length > maxEntries) {
+    throw new SkillImportError(`ZIP archive contains too many entries (max ${resolved.maxFiles} package files).`)
+  }
+
   const out: Record<string, Uint8Array> = {}
-  for (const entry of entries) {
+  let totalBytes = 0
+
+  for (const entry of meta) {
+    if (entry.uncompressedSize > maxEntryBytes) {
+      throw new SkillImportError(`ZIP entry "${entry.path}" exceeds the ${maxEntryBytes} byte limit.`)
+    }
+    totalBytes += entry.uncompressedSize
+    if (totalBytes > maxTotalBytes) {
+      throw new SkillImportError(`ZIP archive total uncompressed size exceeds the ${resolved.maxTotalBytes} byte limit.`)
+    }
+
+    if (entry.localHeaderOffset + 30 > centralOffset) {
+      throw new SkillImportError(`Invalid ZIP archive: bad local header offset for "${entry.path}".`)
+    }
+    if (view.getUint32(entry.localHeaderOffset, true) !== LOCAL_FILE_SIG) {
+      throw new SkillImportError(`Invalid ZIP archive: bad local header signature for "${entry.path}".`)
+    }
+    const localNameLen = view.getUint16(entry.localHeaderOffset + 26, true)
+    const localExtraLen = view.getUint16(entry.localHeaderOffset + 28, true)
+    const dataStart = entry.localHeaderOffset + 30 + localNameLen + localExtraLen
+    const dataEnd = dataStart + entry.compressedSize
+    if (dataEnd > centralOffset) {
+      throw new SkillImportError(`Invalid ZIP archive: truncated payload for "${entry.path}".`)
+    }
+
+    const compressed = zipBytes.subarray(dataStart, dataEnd)
+    let data: Uint8Array
+    if (entry.method === 0) {
+      data = new Uint8Array(compressed)
+    } else if (entry.method === 8) {
+      data = new Uint8Array(inflateRawSync(compressed, { maxOutputLength: maxEntryBytes }))
+    } else {
+      throw new SkillImportError(`Unsupported ZIP compression method (${entry.method}) for "${entry.path}".`)
+    }
+
+    if (data.length > maxEntryBytes) {
+      throw new SkillImportError(`ZIP entry "${entry.path}" exceeds the ${maxEntryBytes} byte limit.`)
+    }
     if (Object.prototype.hasOwnProperty.call(out, entry.path)) {
       throw new SkillImportError(`Duplicate file path "${entry.path}" in ZIP archive.`)
     }
-    out[entry.path] = entry.data
+    out[entry.path] = data
   }
+
   return out
 }
