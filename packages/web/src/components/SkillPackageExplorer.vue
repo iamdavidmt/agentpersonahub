@@ -40,6 +40,11 @@ const selectedPath = ref<string>('SKILL.md')
 const newFilePath = ref('')
 const uploadError = ref('')
 const collapsedDirs = ref<Set<string>>(new Set())
+const fileInputRef = ref<HTMLInputElement | null>(null)
+
+function triggerUpload(): void {
+  fileInputRef.value?.click()
+}
 
 const validationErrors = computed(() => validateSkillFiles(props.files))
 
@@ -252,10 +257,8 @@ async function handleFileUpload(event: Event): Promise<void> {
       <div v-if="editable" class="flex flex-wrap gap-2">
         <button type="button" data-action="add-reference" class="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted" @click="addFile('references/new-file.md')">+ Reference</button>
         <button type="button" data-action="add-script" class="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted" @click="addFile('scripts/new-script.sh')">+ Script</button>
-        <label class="cursor-pointer rounded-md border border-border px-2 py-1 text-xs hover:bg-muted">
-          Upload file(s)
-          <input type="file" multiple data-testid="skill-file-upload" class="hidden" @change="handleFileUpload" />
-        </label>
+        <button type="button" data-action="upload-files" class="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted" @click="triggerUpload">Upload file(s)</button>
+        <input ref="fileInputRef" type="file" multiple data-testid="skill-file-upload" class="hidden" @change="handleFileUpload" />
       </div>
     </div>
 

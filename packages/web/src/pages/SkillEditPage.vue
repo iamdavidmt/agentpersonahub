@@ -29,7 +29,7 @@ async function save(payload: SkillEditorPayload): Promise<void> {
 </script>
 
 <template>
-  <div class="mx-auto max-w-2xl px-4 sm:px-6 lg:px-8 py-10">
+  <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-10">
     <RouterLink :to="detailPath" class="text-sm text-muted-foreground hover:text-foreground">
       ← Back to skill
     </RouterLink>
