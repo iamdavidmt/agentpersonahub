@@ -55,10 +55,67 @@ interface CentralEntry {
  * When `subPath` is provided, only entries under `<subPath>/` are extracted
  * and counted against package limits (after unwrapping a single top-level dir).
  */
+const REPO_SCAFFOLDING_PREFIXES = [
+  '.git/',
+  '.github/',
+  'node_modules/',
+  '.agents/',
+  '.claude-plugin/',
+  '.codex-plugin/',
+]
+
+function isRepoScaffolding(path: string): boolean {
+  const lower = path.toLowerCase()
+  if (lower === '.ds_store' || lower.endsWith('/.ds_store')) return true
+  return REPO_SCAFFOLDING_PREFIXES.some((p) => lower.startsWith(p))
+}
+
+export function listZipEntryPaths(zipBytes: Uint8Array): string[] {
+  if (zipBytes.length < 22) return []
+  const eocdOffset = findEocd(zipBytes)
+  if (eocdOffset === -1) return []
+  const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength)
+  const entryCount = view.getUint16(eocdOffset + 10, true)
+  const centralSize = view.getUint32(eocdOffset + 12, true)
+  const centralOffset = view.getUint32(eocdOffset + 16, true)
+  if (centralOffset + centralSize > eocdOffset) return []
+
+  const decoder = new TextDecoder('utf-8', { fatal: false })
+  const paths: string[] = []
+  let cursor = centralOffset
+  for (let i = 0; i < entryCount; i++) {
+    if (cursor + 46 > centralOffset + centralSize) break
+    if (view.getUint32(cursor, true) !== CENTRAL_DIR_SIG) break
+    const nameLen = view.getUint16(cursor + 28, true)
+    const extraLen = view.getUint16(cursor + 30, true)
+    const commentLen = view.getUint16(cursor + 32, true)
+    const nameStart = cursor + 46
+    const nameEnd = nameStart + nameLen
+    if (nameEnd > centralOffset + centralSize) break
+    const rawName = decoder.decode(zipBytes.subarray(nameStart, nameEnd))
+    cursor = nameEnd + extraLen + commentLen
+    const safe = validateRawZipPath(rawName)
+    if (!safe.endsWith('/')) paths.push(safe)
+  }
+
+  const hasRootSkillMd = paths.some((p) => p.toLowerCase() === 'skill.md')
+  if (!hasRootSkillMd && paths.length > 0) {
+    const firstSlash = paths[0]!.indexOf('/')
+    if (firstSlash > 0) {
+      const prefix = paths[0]!.slice(0, firstSlash + 1)
+      if (paths.every((p) => p.startsWith(prefix) && p.length > prefix.length)) {
+        return paths.map((p) => p.slice(prefix.length))
+      }
+    }
+  }
+  return paths
+}
+
 export function parseZipEntries(
   zipBytes: Uint8Array,
   limits?: Partial<SkillPackageLimits>,
   subPath?: string,
+  options?: { ignoreScaffolding?: boolean },
 ): Record<string, Uint8Array> {
   const resolved = resolveSkillPackageLimits(limits ?? DEFAULT_SKILL_PACKAGE_LIMITS)
   const maxEntries = resolved.maxFiles + 16
@@ -79,7 +136,7 @@ export function parseZipEntries(
   const centralSize = view.getUint32(eocdOffset + 12, true)
   const centralOffset = view.getUint32(eocdOffset + 16, true)
 
-  if (!subPath && entryCount > maxEntries) {
+  if (!subPath && !options?.ignoreScaffolding && entryCount > maxEntries) {
     throw new SkillImportError(`ZIP archive contains too many entries (max ${resolved.maxFiles} package files).`)
   }
   if (centralOffset + centralSize > eocdOffset) {
@@ -145,6 +202,8 @@ export function parseZipEntries(
     meta = meta
       .filter((e) => e.path.startsWith(subPrefix) && e.path.length > subPrefix.length)
       .map((e) => ({ ...e, path: e.path.slice(subPrefix.length) }))
+  } else if (options?.ignoreScaffolding) {
+    meta = meta.filter((e) => !isRepoScaffolding(e.path))
   }
 
   if (meta.length > maxEntries) {

@@ -180,4 +180,24 @@ describe('GitHub skill snapshot import (Phase 4)', () => {
     expect(imported.files?.map((f) => f.path)).toEqual(['scripts/run.sh'])
     expect(imported.files?.[0]?.content).toBe('echo hi')
   })
+
+  it('auto-selects skills/<repo> when importing a large repo root URL with >maxFiles entries', async () => {
+    const files: Record<string, string> = {
+      'acme-my-skill-abc/SKILL.md': '---\nname: "Root"\ndescription: "Root"\n---\n',
+      'acme-my-skill-abc/skills/my-skill/SKILL.md': '---\nname: "Packaged Skill"\ndescription: "Clean subset"\n---\n',
+      'acme-my-skill-abc/skills/my-skill/references/guide.md': '# Guide',
+    }
+    for (let i = 0; i < 120; i++) {
+      files[`acme-my-skill-abc/corpus/doc-${i}.txt`] = `doc ${i}`
+    }
+    const bigZip = zipStore(files)
+
+    const imported = await importSkillFromGitHub(
+      { url: 'https://github.com/acme/my-skill' },
+      { fetchFn: mockFetchForZip(bigZip) },
+    )
+    expect(imported.name).toBe('Packaged Skill')
+    expect(imported.provenance?.path).toBe('skills/my-skill')
+    expect(imported.files?.map((f) => f.path)).toEqual(['references/guide.md'])
+  })
 })

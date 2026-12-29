@@ -6,7 +6,7 @@ import {
   type ImportedSkill,
   type SkillPackageLimits,
 } from '@agenthub/shared'
-import { parseZipEntries } from './zip.js'
+import { listZipEntryPaths, parseZipEntries } from './zip.js'
 
 const MAX_GITHUB_ARCHIVE_BYTES = 64 * 1024 * 1024
 const SAFE_SEGMENT = /^[A-Za-z0-9_.-]+$/
@@ -237,9 +237,34 @@ export async function importSkillFromGitHub(
       throw new GitHubImportError(`GitHub archive exceeds the ${MAX_GITHUB_ARCHIVE_BYTES} byte limit.`)
     }
 
-    scopedEntries = parseZipEntries(zipBytes, options?.limits, target.path)
-    if (target.path && Object.keys(scopedEntries).length === 0) {
-      throw new GitHubImportError(`Subdirectory "${target.path}" not found in GitHub repository.`, 404)
+    let effectiveSubPath = target.path
+    if (!effectiveSubPath) {
+      const allPaths = listZipEntryPaths(zipBytes)
+      if (allPaths.length > resolvedLimits.maxFiles + 16) {
+        const preferred = `skills/${target.repo}`
+        const hasPreferred = allPaths.some((p) => p.toLowerCase() === `${preferred.toLowerCase()}/skill.md`)
+        if (hasPreferred) {
+          effectiveSubPath = preferred
+        } else {
+          const skillDirs = allPaths
+            .filter((p) => p.toLowerCase().endsWith('/skill.md'))
+            .map((p) => p.slice(0, -'/skill.md'.length))
+            .slice(0, 5)
+          if (skillDirs.length > 0) {
+            throw new GitHubImportError(
+              `Repository has ${allPaths.length} files (max ${resolvedLimits.maxFiles} per skill). Import a specific skill subdirectory instead, e.g.: ${skillDirs.join(', ')}.`,
+            )
+          }
+        }
+      }
+    }
+
+    scopedEntries = parseZipEntries(zipBytes, options?.limits, effectiveSubPath, { ignoreScaffolding: true })
+    if (effectiveSubPath && Object.keys(scopedEntries).length === 0) {
+      throw new GitHubImportError(`Subdirectory "${effectiveSubPath}" not found in GitHub repository.`, 404)
+    }
+    if (effectiveSubPath && !target.path) {
+      target.path = effectiveSubPath
     }
   }
 
