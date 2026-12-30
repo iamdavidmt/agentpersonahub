@@ -17,7 +17,7 @@ export const router = createRouter({
       component: () => import('@/pages/PersonasPage.vue'),
     },
     {
-      // Must precede /:username/:agentSlug-style catch routes and keeps creation on Personas.
+      // Must precede /:username/:personaSlug-style catch routes and keeps creation on Personas.
       path: '/personas/new',
       component: () => import('@/pages/PersonaNewPage.vue'),
     },
@@ -89,17 +89,17 @@ export const router = createRouter({
       component: () => import('@/pages/UserProfilePage.vue'),
     },
     {
-      path: '/:username/:agentSlug/edit',
+      path: '/:username/:personaSlug/edit',
       component: () => import('@/pages/PersonaEditPage.vue'),
     },
     {
       // Referenced revision: 'latest' or a revision number, e.g. /alice/rob/2.
       // After /edit so "edit" is never captured as a revision reference.
-      path: '/:username/:agentSlug/:revisionRef',
+      path: '/:username/:personaSlug/:revisionRef',
       component: () => import('@/pages/PersonaDetailPage.vue'),
     },
     {
-      path: '/:username/:agentSlug',
+      path: '/:username/:personaSlug',
       component: () => import('@/pages/PersonaDetailPage.vue'),
     },
     {
