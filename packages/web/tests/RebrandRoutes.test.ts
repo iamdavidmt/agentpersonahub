@@ -47,6 +47,21 @@ describe('legacy routes redirect to new homes', () => {
     expect(router.currentRoute.value.path).not.toBe('/my-skills')
     expect(router.currentRoute.value.path).not.toBe('/explore')
   })
+
+  it('populates username and personaSlug params on persona detail, revision, and edit routes', () => {
+    const detail = router.resolve('/alice/code-reviewer')
+    expect(detail.params['username']).toBe('alice')
+    expect(detail.params['personaSlug']).toBe('code-reviewer')
+
+    const rev = router.resolve('/alice/code-reviewer/2')
+    expect(rev.params['username']).toBe('alice')
+    expect(rev.params['personaSlug']).toBe('code-reviewer')
+    expect(rev.params['revisionRef']).toBe('2')
+
+    const edit = router.resolve('/alice/code-reviewer/edit')
+    expect(edit.params['username']).toBe('alice')
+    expect(edit.params['personaSlug']).toBe('code-reviewer')
+  })
 })
 
 describe('AppNav links reflect new structure', () => {
