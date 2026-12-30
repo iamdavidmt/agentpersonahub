@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { ChevronDown, ChevronRight, File, FileCode, FileJson, FileText, Folder } from 'lucide-vue-next'
 import {
   SKILL_FILES_GUIDANCE,
   inferSkillFileMimeType,
@@ -159,6 +160,13 @@ function updateFileField(index: number, patch: Partial<SkillFile>): void {
   }
 }
 
+function fileIcon(path: string) {
+  if (path.endsWith('.json')) return FileJson
+  if (path.endsWith('.yaml') || path.endsWith('.yml')) return FileCode
+  if (path.endsWith('.md')) return FileText
+  return File
+}
+
 function formatLanguage(path: string): string {
   const ext = path.split('.').pop()?.toLowerCase() ?? ''
   const map: Record<string, string> = {
@@ -248,13 +256,16 @@ async function handleFileUpload(event: Event): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-3 rounded-md border border-border p-3" data-testid="skill-package-explorer">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+  <div
+    :class="editable ? 'space-y-3 rounded-md border border-border p-3' : 'space-y-3'"
+    data-testid="skill-package-explorer"
+  >
+    <div v-if="editable" class="flex flex-wrap items-center justify-between gap-2">
       <div>
         <p class="text-sm font-medium">Skill package files</p>
         <p data-testid="skill-files-help" class="text-xs text-muted-foreground">{{ SKILL_FILES_GUIDANCE }}</p>
       </div>
-      <div v-if="editable" class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap gap-2">
         <button type="button" data-action="add-reference" class="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted" @click="addFile('references/new-file.md')">+ Reference</button>
         <button type="button" data-action="add-script" class="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted" @click="addFile('scripts/new-script.sh')">+ Script</button>
         <button type="button" data-action="upload-files" class="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted" @click="triggerUpload">Upload file(s)</button>
@@ -267,7 +278,7 @@ async function handleFileUpload(event: Event): Promise<void> {
         v-model="newFilePath"
         data-testid="new-file-path-input"
         placeholder="Add any safe relative path (e.g. assets/logo.png or docs/v1/spec.md)"
-        class="w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs font-mono"
+        class="w-full min-w-0 rounded-md border border-input bg-background px-3 py-1.5 text-xs font-mono"
         @keydown.enter.prevent="addCustomFile"
       />
       <button type="button" data-action="add-custom-file" class="shrink-0 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted" @click="addCustomFile">+ Add path</button>
@@ -278,124 +289,166 @@ async function handleFileUpload(event: Event): Promise<void> {
       <li v-for="(err, i) in validationErrors" :key="i">{{ err.message }}</li>
     </ul>
 
-    <div class="grid gap-3 md:grid-cols-[240px_1fr]">
-      <!-- Hierarchical tree -->
-      <div class="rounded-md border border-border bg-muted/20 p-2 text-xs font-mono" data-testid="package-tree">
-        <button
-          type="button"
-          data-tree-item="SKILL.md"
-          :class="selectedPath === 'SKILL.md' ? 'bg-primary/10 font-semibold text-primary' : 'hover:bg-muted'"
-          class="flex w-full items-center justify-between rounded px-2 py-1 text-left"
-          @click="selectNode('SKILL.md')"
-        >
-          <span>📄 SKILL.md</span>
-          <span class="rounded bg-muted px-1 text-[10px] font-sans text-muted-foreground">entry</span>
-        </button>
-
-        <div v-if="files.length === 0" class="px-2 py-2 font-sans text-muted-foreground">
-          No additional package files.
+    <div class="overflow-hidden rounded-md border border-border">
+      <!-- Top header bar (aligned with Persona source viewer) -->
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-3 py-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <p class="min-w-0 truncate font-mono text-sm">
+            {{ selectedPath === 'SKILL.md' ? 'SKILL.md' : (selectedFile?.file.path ?? selectedPath) }}
+          </p>
+          <span
+            v-if="selectedPath === 'SKILL.md'"
+            class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+          >Agent Skills Entrypoint</span>
+          <span
+            v-else-if="selectedFile"
+            class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+          >
+            {{ isBinaryFile(selectedFile.file) ? (selectedFile.file.mimeType || 'Binary') : formatLanguage(selectedFile.file.path) }}
+          </span>
         </div>
-
-        <template v-for="{ node, depth } in flatTreeRows" :key="node.path">
+        <div class="flex shrink-0 items-center gap-3">
+          <span v-if="selectedFile" class="font-mono text-xs text-muted-foreground">{{ formatBytes(selectedFile.file) }}</span>
+          <a
+            v-if="selectedFile"
+            :href="downloadHref(selectedFile.file)"
+            :download="downloadName(selectedFile.file.path)"
+            data-action="download-selected-file"
+            class="text-xs font-medium text-primary hover:underline"
+          >Download</a>
           <button
-            v-if="node.isDir"
+            v-if="editable && selectedFile"
             type="button"
-            :style="{ paddingLeft: `${depth * 12 + 8}px` }"
-            class="flex w-full items-center gap-1 rounded px-2 py-1 text-left text-muted-foreground hover:bg-muted"
-            @click="toggleDir(node.path)"
-          >
-            <span>{{ collapsedDirs.has(node.path) ? '▸' : '▾' }} 📁 {{ node.name }}/</span>
-          </button>
-          <button
-            v-else
-            type="button"
-            :data-tree-item="node.path"
-            :style="{ paddingLeft: `${depth * 12 + 8}px` }"
-            :class="selectedPath === node.path ? 'bg-primary/10 font-semibold text-primary' : 'hover:bg-muted'"
-            class="flex w-full items-center justify-between gap-1 rounded px-2 py-1 text-left"
-            @click="selectNode(node.path)"
-          >
-            <span class="truncate">{{ isBinaryFile(node.file!) ? '📦' : '📝' }} {{ node.name }}</span>
-            <span v-if="isBinaryFile(node.file!)" class="shrink-0 rounded bg-muted px-1 text-[10px] font-sans">BIN</span>
-          </button>
-        </template>
+            :data-action="`remove-file-${selectedFile.index}`"
+            class="rounded border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted"
+            @click="removeFile(selectedFile.index)"
+          >Remove</button>
+        </div>
       </div>
 
-      <!-- Inspector / Editor -->
-      <div class="rounded-md border border-border bg-background p-3">
-        <template v-if="selectedPath === 'SKILL.md'">
-          <div class="flex items-center justify-between border-b border-border pb-2">
-            <span class="text-xs font-mono font-semibold">SKILL.md</span>
-            <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">Agent Skills Entrypoint</span>
-          </div>
-          <p class="mt-2 text-xs text-muted-foreground">
-            Generated from the skill's name, description, tags, and instructions above.
-          </p>
-          <pre v-if="instructions" class="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-3 text-xs">{{ instructions }}</pre>
-          <p v-else class="mt-2 text-xs italic text-muted-foreground">No instructions body yet.</p>
-        </template>
+      <!-- Split pane -->
+      <div class="flex flex-col sm:flex-row">
+        <!-- Hierarchical tree -->
+        <div
+          class="max-h-64 shrink-0 overflow-y-auto border-b border-border p-2 sm:max-h-[32rem] sm:w-60 sm:border-b-0 sm:border-r"
+          role="tree"
+          aria-label="Package files"
+          data-testid="package-tree"
+        >
+          <button
+            type="button"
+            role="treeitem"
+            data-tree-item="SKILL.md"
+            :aria-selected="selectedPath === 'SKILL.md'"
+            :class="selectedPath === 'SKILL.md' ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground'"
+            class="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left font-mono text-xs hover:bg-muted"
+            @click="selectNode('SKILL.md')"
+          >
+            <span class="flex min-w-0 items-center gap-2">
+              <FileText class="h-3.5 w-3.5 shrink-0" />
+              <span class="truncate">SKILL.md</span>
+            </span>
+            <span class="shrink-0 rounded bg-muted px-1 text-[10px] font-sans text-muted-foreground">entry</span>
+          </button>
 
-        <template v-else-if="selectedFile">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-mono font-semibold">{{ selectedFile.file.path }}</span>
-              <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                {{ isBinaryFile(selectedFile.file) ? (selectedFile.file.mimeType || 'Binary') : formatLanguage(selectedFile.file.path) }}
+          <div v-if="files.length === 0" class="px-2 py-2 text-xs text-muted-foreground">
+            No additional package files.
+          </div>
+
+          <template v-for="{ node, depth } in flatTreeRows" :key="node.path">
+            <button
+              v-if="node.isDir"
+              type="button"
+              :style="{ paddingLeft: `${depth * 12 + 8}px` }"
+              class="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left font-mono text-xs font-medium text-muted-foreground hover:bg-muted"
+              @click="toggleDir(node.path)"
+            >
+              <ChevronRight v-if="collapsedDirs.has(node.path)" class="h-3.5 w-3.5 shrink-0" />
+              <ChevronDown v-else class="h-3.5 w-3.5 shrink-0" />
+              <Folder class="h-3.5 w-3.5 shrink-0" />
+              <span class="truncate">{{ node.name }}/</span>
+            </button>
+            <button
+              v-else
+              type="button"
+              role="treeitem"
+              :data-tree-item="node.path"
+              :aria-selected="selectedPath === node.path"
+              :title="node.path"
+              :style="{ paddingLeft: `${depth * 12 + 8}px` }"
+              :class="selectedPath === node.path ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground'"
+              class="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left font-mono text-xs hover:bg-muted"
+              @click="selectNode(node.path)"
+            >
+              <span class="flex min-w-0 items-center gap-2">
+                <component :is="fileIcon(node.path)" class="h-3.5 w-3.5 shrink-0" />
+                <span class="truncate">{{ node.name }}</span>
               </span>
-              <span class="text-[11px] text-muted-foreground">{{ formatBytes(selectedFile.file) }}</span>
-            </div>
-            <div class="flex items-center gap-2">
-              <a
-                :href="downloadHref(selectedFile.file)"
-                :download="downloadName(selectedFile.file.path)"
-                data-action="download-selected-file"
-                class="text-xs font-medium text-primary hover:underline"
-              >Download</a>
-              <button
-                v-if="editable"
-                type="button"
-                :data-action="`remove-file-${selectedFile.index}`"
-                class="rounded border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted"
-                @click="removeFile(selectedFile.index)"
-              >Remove</button>
-            </div>
-          </div>
+              <span v-if="isBinaryFile(node.file!)" class="shrink-0 rounded bg-muted px-1 text-[10px] font-sans">BIN</span>
+            </button>
+          </template>
+        </div>
 
-          <div v-if="editable" class="mt-2">
-            <label class="block">
-              <span class="text-[11px] text-muted-foreground">Path</span>
-              <input
-                :value="selectedFile.file.path"
-                data-skill-file-path
-                class="mt-0.5 w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-mono"
-                @input="updateFileField(selectedFile.index, { path: ($event.target as HTMLInputElement).value })"
-              />
-            </label>
-          </div>
-
-          <div v-if="isBinaryFile(selectedFile.file)" class="mt-3 rounded-md border border-border bg-muted/30 p-3 text-xs">
-            <img
-              v-if="isImagePreviewable(selectedFile.file)"
-              :src="downloadHref(selectedFile.file)"
-              :alt="selectedFile.file.path"
-              class="mb-2 max-h-48 rounded border border-border object-contain"
-            />
-            <p class="text-muted-foreground">
-              Binary file ({{ selectedFile.file.mimeType ?? 'application/octet-stream' }}, {{ formatBytes(selectedFile.file) }}).
-              Use Download above to save or inspect locally.
+        <!-- Inspector / Editor -->
+        <div class="min-w-0 flex-1 bg-muted/30">
+          <template v-if="selectedPath === 'SKILL.md'">
+            <p class="border-b border-border/60 px-4 py-2 text-xs text-muted-foreground">
+              Generated from the skill's name, description, tags, and instructions above.
             </p>
-          </div>
-          <textarea
-            v-else-if="editable"
-            :value="selectedFile.file.content"
-            data-skill-file-content
-            rows="10"
-            placeholder="File content"
-            class="mt-2 w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono"
-            @input="updateFileField(selectedFile.index, { content: ($event.target as HTMLTextAreaElement).value })"
-          />
-          <pre v-else class="mt-2 max-h-96 overflow-auto rounded bg-muted/60 p-3 text-xs font-mono">{{ selectedFile.file.content }}</pre>
-        </template>
+            <pre v-if="instructions" class="max-h-[32rem] w-full overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-xs">{{ instructions }}</pre>
+            <p v-else class="p-4 text-xs italic text-muted-foreground">No instructions body yet.</p>
+          </template>
+
+          <template v-else-if="selectedFile">
+            <div v-if="editable" class="space-y-3 bg-background p-3">
+              <label class="block">
+                <span class="text-[11px] text-muted-foreground">Path</span>
+                <input
+                  :value="selectedFile.file.path"
+                  data-skill-file-path
+                  class="mt-0.5 w-full min-w-0 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-mono"
+                  @input="updateFileField(selectedFile.index, { path: ($event.target as HTMLInputElement).value })"
+                />
+              </label>
+
+              <div v-if="isBinaryFile(selectedFile.file)" class="rounded-md border border-border bg-muted/30 p-3 text-xs">
+                <img
+                  v-if="isImagePreviewable(selectedFile.file)"
+                  :src="downloadHref(selectedFile.file)"
+                  :alt="selectedFile.file.path"
+                  class="mb-2 max-h-48 rounded border border-border object-contain"
+                />
+                <p class="text-muted-foreground">
+                  Binary file ({{ selectedFile.file.mimeType ?? 'application/octet-stream' }}, {{ formatBytes(selectedFile.file) }}).
+                  Use Download above to save or inspect locally.
+                </p>
+              </div>
+              <textarea
+                v-else
+                :value="selectedFile.file.content"
+                data-skill-file-content
+                rows="12"
+                placeholder="File content"
+                class="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-xs font-mono"
+                @input="updateFileField(selectedFile.index, { content: ($event.target as HTMLTextAreaElement).value })"
+              />
+            </div>
+
+            <div v-else-if="isBinaryFile(selectedFile.file)" class="p-4 text-xs">
+              <img
+                v-if="isImagePreviewable(selectedFile.file)"
+                :src="downloadHref(selectedFile.file)"
+                :alt="selectedFile.file.path"
+                class="mb-2 max-h-48 rounded border border-border object-contain"
+              />
+              <p class="text-muted-foreground">
+                Binary file ({{ selectedFile.file.mimeType ?? 'application/octet-stream' }}, {{ formatBytes(selectedFile.file) }}).
+                Use Download above to save or inspect locally.
+              </p>
+            </div>
+            <pre v-else class="max-h-[32rem] w-full overflow-auto whitespace-pre p-4 font-mono text-xs">{{ selectedFile.file.content }}</pre>
+          </template>
+        </div>
       </div>
     </div>
   </div>
