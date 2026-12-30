@@ -18,14 +18,21 @@ describe('SkillPackageExplorer', () => {
       },
     })
 
+    expect(wrapper.find('[role="tree"]').exists()).toBe(true)
+    expect(wrapper.find('[data-tree-item="SKILL.md"]').attributes('role')).toBe('treeitem')
     expect(wrapper.find('[data-tree-item="SKILL.md"]').exists()).toBe(true)
     expect(wrapper.find('[data-tree-item="assets/images/logo.png"]').text()).toContain('BIN')
     expect(wrapper.find('[data-tree-item="docs/v1/guide.md"]').exists()).toBe(true)
+
+    // Viewer constrains wide content inside the container
+    expect(wrapper.html()).toContain('overflow-hidden')
+    expect(wrapper.html()).toContain('min-w-0')
 
     // Select text file
     await wrapper.find('[data-tree-item="docs/v1/guide.md"]').trigger('click')
     expect(wrapper.text()).toContain('# V1 Guide')
     expect(wrapper.text()).toContain('Markdown')
+    expect(wrapper.find('pre').classes()).toContain('overflow-auto')
 
     // Select binary file: renders safe preview/download without corrupt text editor
     await wrapper.find('[data-tree-item="assets/images/logo.png"]').trigger('click')
