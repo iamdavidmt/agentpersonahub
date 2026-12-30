@@ -8,6 +8,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ### Added
 
+- Full Agent Skills-compatible skill packages: arbitrary nested safe relative paths, text (`utf8`) and binary (`base64`) files with `mimeType`/`size`/`hash` metadata, `SKILL.md` frontmatter validation and unknown field preservation, DynamoDB-safe chunked blob storage (`SKILL_BLOB`), REST per-file endpoints (`/skills/:id/files/*`) + ZIP import/portable ZIP export + GitHub snapshot import (`POST /skills/import/github`), hierarchical web skill package explorer/editor, and MCP progressive disclosure (`get_skill` `compact` mode, `list_skill_files`, `get_skill_file`, `skills://` resources).
 - Running version display: the web UI footer shows the current version
   (from `GET /version`) with a “How to update” link to deployment-specific
   Docker update instructions (`docker pull` + recreate for the

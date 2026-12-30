@@ -241,21 +241,27 @@ Tools exposed:
 | `get_persona_file` | Read one file from a persona bundle (e.g. adapter output) |
 | `get_persona_bundle` | Export a persona bundle (`universal`, `opencode`, `openclaw` or `kilo`) |
 | `list_skills` | Skills (or `scope: "mine"`), with search/tag/category |
-| `get_skill` | Read one skill by `id`, or creator `username` + `slug` |
-| `create_skill` | Create a reusable skill stamped with the caller username as creator (`files` adds supporting docs) |
-| `update_skill` | Update a skill (versioned on save, like personas; audit-logged; `files` replaces supporting docs) |
+| `get_skill` | Read one skill by `id`, or creator `username` + `slug` (`compact: true` returns `fileManifest` without file payloads) |
+| `list_skill_files` | List package file metadata (`path`, `encoding`, `mimeType`, `size`, `hash`) for a skill |
+| `get_skill_file` | Fetch a single file (`SKILL.md` or relative path, text or `base64` binary) at a revision |
+| `create_skill` | Create a reusable skill stamped with the caller username as creator (`files` adds package files) |
+| `update_skill` | Update a skill (versioned on save, like personas; audit-logged; `files` replaces package files) |
 | `delete_skill` | Delete a skill (audit-logged) |
-| `export_skill_bundle` | Export a skill as `SKILL.md` + `manifest.json` + supporting files |
+| `export_skill_bundle` | Export a skill as `SKILL.md` + `manifest.json` + package files |
 | `import_skill_bundle` | Create a skill from a portable bundle files map |
 | `clone_persona` / `clone_skill` | Clone a global asset into a workspace as an independent copy (with `sourceAssetId`/`sourceVersion`/`clonedAt` provenance) |
 | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace` | Manage workspaces (deletion needs `confirm`, plus `cascade` while non-empty) |
 | `get_active_workspace` / `select_workspace` | Discover the current workspace context, or validate and switch to another workspace (stdio session; HTTP selection applies to the current request — use `X-Workspace-Id` for persistence) |
 | `get_workspace_context` | The active workspace's instructions — only inside that workspace |
 
-Skills can include supporting documents under `references/*` and `scripts/*`
-via `files: [{path, content}]` on `create_skill`/`update_skill`; `get_skill`
-returns them. The New/Edit skill form in the web UI adds the same files, and
-the skill detail page opens or downloads them. See
+Skills can include full Agent Skills-compatible packages (arbitrary safe
+relative paths for text `utf8` and binary `base64` files alongside
+`SKILL.md`) via `files: [{path, content, encoding?}]` on
+`create_skill`/`update_skill`; `get_skill` returns them (or pass
+`compact: true` + `list_skill_files` / `get_skill_file` for progressive
+disclosure). The New/Edit skill form in the web UI provides a hierarchical
+package explorer/editor, and the skill detail page previews or downloads
+files and portable ZIPs. See
 [docs/personas.md](docs/personas.md#skill-supporting-documents) for paths,
 limits and the portable bundle format.
 
@@ -395,9 +401,11 @@ dev use `http://localhost:3001/<path>`.
 | `GET /skills/:username/:slug` | Skill detail (latest revision) |
 | `GET /skills/:username/:slug/:revisionRef` | Skill at a referenced revision (`latest`, `/2`, `/v2`) |
 | `GET /skills/:id/revisions` | Skill revision history (any caller) |
-| `GET /skills/:id/export?format=json\|zip\|markdown` | Export the portable skill bundle (`SKILL.md`, manifest and supporting files) |
-| `POST /skills` | Create skill (creator = `X-Username`; `files` adds supporting docs) |
-| `POST /skills/import` | Create a skill from a portable bundle (`{files}`) |
+| `GET /skills/:id/export?format=json\|zip\|markdown&portable=true` | Export the portable skill bundle (`SKILL.md`, optional manifest, and package files) |
+| `GET /skills/:id/files` / `GET\|PUT\|DELETE /skills/:id/files/*` | List, download, upload/update, or delete individual package files |
+| `POST /skills` | Create skill (creator = `X-Username`; `files` adds package files) |
+| `POST /skills/import` | Create a skill from a portable JSON bundle (`{files}`) or ZIP upload |
+| `POST /skills/import/github` | Snapshot-import a skill package from a public GitHub repo/subdirectory |
 | `PUT /skills/:id` / `DELETE /skills/:id` | Update/delete a skill (any caller; audit-logged) |
 | `POST /personas/:id/clone` / `POST /skills/:id/clone` | Clone a persona/skill into a workspace (`{workspaceId, name?}`) as an independent copy with provenance; workspace assets stay in their own workspace |
 | `GET/POST /workspaces`, `GET/PUT/DELETE /workspaces/:id` | Workspace CRUD (delete needs `?confirm=true`, plus `&cascade=true` while non-empty) |

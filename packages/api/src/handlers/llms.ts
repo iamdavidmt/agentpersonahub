@@ -192,27 +192,33 @@ Distribution is read-only.
 
 ## Skills (portable definitions with supporting documents)
 
-A skill can bundle text files alongside \`instructions\` (exported as
-\`SKILL.md\`): \`references/*\` for guides/specs/examples and \`scripts/*\`
-for helper scripts. Pass \`files: [{ "path": "references/guide.md",
-"content": "…" }]\` to \`create_skill\`, or pass \`files\` to
-\`update_skill\` to replace the whole set. \`get_skill\` returns the files,
-so an agent following the skill can read them from the tool response.
-Write references to those files in \`instructions\` (e.g. "See
+A skill can bundle text (\`utf8\`) and binary (\`base64\`) files alongside
+\`instructions\` (exported as \`SKILL.md\`): \`references/*\`, \`scripts/*\`,
+\`assets/*\`, or any safe nested relative path. Pass \`files: [{ "path": "references/guide.md", "content": "…" }]\` to \`create_skill\`, or pass
+\`files\` to \`update_skill\` to replace the whole set.
+
+For progressive disclosure on large skill packages:
+- Pass \`compact: true\` to \`get_skill\` to omit file payloads and get \`fileManifest\` metadata.
+- Use \`list_skill_files\` to inspect file metadata, and \`get_skill_file\` (with \`path\`, including \`"SKILL.md"\`, and optional \`revision\`) to fetch one file on demand.
+- Resources \`skills://<username>/<slug>/manifest\` and \`skills://<username>/<slug>/files/<path>\` are also available.
+
+Write references to bundled files in \`instructions\` (e.g. "See
 \`references/guide.md\`") so readers know what to open.
 
-Paths must be relative under \`references/\` or \`scripts/\`, with no \`..\`,
-absolute paths or backslashes; limits are 32 files, 256 KB per file and
-1 MB total. Invalid paths return a validation error. Skills without files
+Paths must be safe relative paths (arbitrary nested directories allowed, such as \`references/*\`, \`scripts/*\`, \`assets/*\`), with no \`..\`,
+absolute paths or backslashes; limits are 64 files, 512 KB per file and
+4 MB total. Invalid paths return a validation error. Skills without files
 keep working as before.
 
 - \`export_skill_bundle\` returns a files map with \`SKILL.md\` (frontmatter
   + body), \`manifest.json\` (with a bundle-format field) and every
   supporting file; \`import_skill_bundle\` recreates a skill from that map.
-  REST equivalents: \`GET /skills/:id/export?format=json|zip|markdown\` and
-  \`POST /skills/import\`.
-- In the web UI, add supporting files on the New/Edit skill form and open
-  or download them from the skill detail page.
+  REST equivalents: \`GET /skills/:id/export?format=json|zip|markdown&portable=true\`,
+  \`GET /skills/:id/files\`, \`GET|PUT|DELETE /skills/:id/files/*\`,
+  \`POST /skills/import\` (JSON or ZIP), and \`POST /skills/import/github\`.
+- In the web UI, add or upload package files (or import from ZIP/GitHub)
+  on the New/Edit skill form and preview or download them from the skill
+  detail page.
 
 ## Tools reference
 
@@ -220,8 +226,9 @@ Personas: list_persona_records, get_persona_record, create_persona, update_perso
 get_persona_bundle, import_persona_bundle, clone_persona,
 list_personas, search_personas, get_persona, get_persona_file,
 get_persona_bundle.
-Skills: list_skills, get_skill, create_skill, update_skill, delete_skill,
-clone_skill, export_skill_bundle, import_skill_bundle.
+Skills: list_skills, get_skill (supports compact: true), list_skill_files,
+get_skill_file, create_skill, update_skill, delete_skill, clone_skill,
+export_skill_bundle, import_skill_bundle.
 Workspaces: get_active_workspace, select_workspace, list_workspaces,
 get_workspace, create_workspace, update_workspace, delete_workspace,
 get_workspace_context.

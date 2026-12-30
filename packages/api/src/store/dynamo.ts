@@ -16,9 +16,11 @@ import type {
   PersonaRevision,
   AuditLogEntry,
   Skill,
+  SkillFileEncoding,
   SkillRevision,
   Workspace,
 } from '@agenthub/shared'
+import { decodeSkillFileBytes } from '@agenthub/shared'
 import { createDocumentDynamoClient, createRawDynamoClient, TABLE_NAME } from '../db/client.js'
 import { keys } from '../db/keys.js'
 import {
@@ -31,6 +33,14 @@ import {
   filterPersonas,
   filterSkills,
 } from './service.js'
+import {
+  chunkBlobContent,
+  externalizeSkillFiles,
+  hydrateSkillFiles,
+  sha256Hex,
+  type SkillFileStore,
+  type StoredSkillBlob,
+} from './skillFiles.js'
 
 export interface DynamoRegistryOptions {
   documentClient?: DynamoDBDocumentClient
@@ -278,15 +288,66 @@ class DynamoPersistence implements RegistryPersistence {
   }
 
   async putSkillRevision(snapshot: SkillRevision): Promise<void> {
+    const files = await externalizeSkillFiles(snapshot.skillId, snapshot.files, this.fileStore())
+    const persisted = files !== undefined ? { ...snapshot, files } : snapshot
     await this.putItem(
       compact({
         pk: keys.skillRevision.pk(snapshot.skillId),
         sk: keys.skillRevision.sk(snapshot.revision),
         entityType: 'SKILL_REVISION',
-        ...snapshot,
+        ...persisted,
       }),
       'attribute_not_exists(pk) AND attribute_not_exists(sk)',
     )
+  }
+
+  private fileStore(): SkillFileStore {
+    return {
+      putBlob: async (skillId: string, content: string, encoding: SkillFileEncoding): Promise<string> => {
+        const digest = sha256Hex(decodeSkillFileBytes(content, encoding))
+        const chunks = chunkBlobContent(content)
+        for (let i = 0; i < chunks.length; i++) {
+          await this.putItem({
+            pk: keys.skillBlob.pk(skillId),
+            sk: keys.skillBlob.sk(digest, i),
+            entityType: 'SKILL_BLOB',
+            blobId: digest,
+            chunkIndex: i,
+            totalChunks: chunks.length,
+            encoding,
+            content: chunks[i]!,
+          })
+        }
+        return `blob:${digest}`
+      },
+      getBlob: async (skillId: string, storageRef: string): Promise<StoredSkillBlob | undefined> => {
+        const digest = storageRef.startsWith('blob:') ? storageRef.slice(5) : storageRef
+        const items = await this.queryPk(keys.skillBlob.pk(skillId), keys.skillBlob.prefix(digest))
+        if (items.length === 0) return undefined
+        items.sort((a, b) => Number(a['chunkIndex'] ?? 0) - Number(b['chunkIndex'] ?? 0))
+        const encoding = (items[0]?.['encoding'] as SkillFileEncoding | undefined) ?? 'utf8'
+        const content = items.map((i) => String(i['content'] ?? '')).join('')
+        return { content, encoding }
+      },
+      deleteSkillBlobs: async (skillId: string): Promise<void> => {
+        const blobs = await this.queryPk(keys.skillBlob.pk(skillId), keys.skillBlob.prefix())
+        for (const blob of blobs) {
+          await this.deleteItem(blob['pk'] as string, blob['sk'] as string)
+        }
+      },
+    }
+  }
+
+  private async hydrateSkill(skill: Skill): Promise<Skill> {
+    if (!skill.files?.some((f) => f.storageRef)) return skill
+    const files = await hydrateSkillFiles(skill.id, skill.files, this.fileStore())
+    return files !== undefined ? { ...skill, files } : skill
+  }
+
+  private async hydrateSkillRevision(snap: SkillRevision): Promise<SkillRevision> {
+    if (!snap.files?.some((f) => f.storageRef)) return snap
+    const files = await hydrateSkillFiles(snap.skillId, snap.files, this.fileStore())
+    return files !== undefined ? { ...snap, files } : snap
   }
 
   private async creatorPersonas(username: string): Promise<PersonaRecord[]> {
@@ -317,27 +378,31 @@ class DynamoPersistence implements RegistryPersistence {
 
   private async creatorSkills(username: string): Promise<Skill[]> {
     const items = await this.queryPk(keys.skill.pk(username), 'SKILL#')
-    return items.map((i) => stripKeys(i) as unknown as Skill)
+    const skills = items.map((i) => stripKeys(i) as unknown as Skill)
+    return Promise.all(skills.map((s) => this.hydrateSkill(s)))
   }
 
   async listSkills(filter: SkillListFilter = {}): Promise<Skill[]> {
-    const skills: Skill[] = filter.username
+    const raw: Skill[] = filter.username
       ? await this.creatorSkills(filter.username)
-      : (await this.scanByEntity('SKILL')).map((i) => stripKeys(i) as unknown as Skill)
-    return filterSkills(skills, filter)
+      : await Promise.all(
+          (await this.scanByEntity('SKILL')).map((i) => this.hydrateSkill(stripKeys(i) as unknown as Skill)),
+        )
+    return filterSkills(raw, filter)
   }
 
   async getSkillById(id: string): Promise<Skill | undefined> {
     const items = await this.queryGsi1(keys.skill.gsi1pk(id), keys.skill.gsi1sk())
     const item = items[0]
-    return item ? (stripKeys(item) as unknown as Skill) : undefined
+    return item ? this.hydrateSkill(stripKeys(item) as unknown as Skill) : undefined
   }
 
   async listSkillRevisions(skillId: string): Promise<SkillRevision[]> {
     const items = await this.queryPk(keys.skillRevision.pk(skillId), 'REVISION#')
-    return items
+    const snaps = items
       .map((i) => stripKeys(i) as unknown as SkillRevision)
       .sort((a, b) => a.revision - b.revision)
+    return Promise.all(snaps.map((s) => this.hydrateSkillRevision(s)))
   }
 
   // ─── RegistryPersistence: writes ────────────────────────────────────────
@@ -347,7 +412,9 @@ class DynamoPersistence implements RegistryPersistence {
   }
 
   async putSkill(skill: Skill): Promise<void> {
-    await this.putItem(this.skillItem(skill))
+    const files = await externalizeSkillFiles(skill.id, skill.files, this.fileStore())
+    const persisted = files !== undefined ? { ...skill, files } : skill
+    await this.putItem(this.skillItem(persisted))
   }
 
   async deletePersonaCascade(id: string, username: string): Promise<void> {
@@ -363,6 +430,7 @@ class DynamoPersistence implements RegistryPersistence {
     for (const revision of revisions) {
       await this.deleteItem(revision['pk'] as string, revision['sk'] as string)
     }
+    await this.fileStore().deleteSkillBlobs(id)
     await this.deleteItem(keys.skill.pk(username), keys.skill.sk(id))
   }
 

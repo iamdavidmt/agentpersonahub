@@ -34,6 +34,13 @@ export const keys = {
     sk: (revision: number) => `REVISION#${revision}`,
   },
 
+  skillBlob: {
+    pk: (skillId: string) => `SKILL#${skillId}`,
+    sk: (blobId: string, chunkIndex: number) =>
+      `BLOB#${blobId}#${String(chunkIndex).padStart(4, '0')}`,
+    prefix: (blobId?: string) => (blobId ? `BLOB#${blobId}#` : 'BLOB#'),
+  },
+
   audit: {
     pk: () => 'AUDIT',
     sk: (createdAt: string, id: string) => `${createdAt}#${id}`,

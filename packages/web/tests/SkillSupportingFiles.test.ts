@@ -29,24 +29,21 @@ describe('SkillEditorForm supporting documents', () => {
     const wrapper = mount(SkillEditorForm, { props: { title: 'Create skill', onSubmit } })
 
     await wrapper.find('[data-action="add-reference"]').trigger('click')
+    await wrapper.find('[data-skill-file-path]').setValue('references/guide.md')
+    await wrapper.find('[data-skill-file-content]').setValue('# Guide')
     await wrapper.find('[data-action="add-script"]').trigger('click')
-    const paths = wrapper.findAll('[data-skill-file-path]')
-    expect(paths).toHaveLength(2)
-    expect((paths[0]!.element as HTMLInputElement).value).toBe('references/new-file.md')
-    expect((paths[1]!.element as HTMLInputElement).value).toBe('scripts/new-script.sh')
-
-    await paths[0]!.setValue('references/guide.md')
-    await wrapper.findAll('[data-skill-file-content]')[0]!.setValue('# Guide')
+    expect(wrapper.find('[data-tree-item="references/guide.md"]').exists()).toBe(true)
+    expect(wrapper.find('[data-tree-item="scripts/new-script.sh"]').exists()).toBe(true)
     await wrapper.find('form').trigger('submit.prevent')
     await flushPromises()
 
     expect(onSubmit).toHaveBeenCalledTimes(1)
     const payload = onSubmit.mock.calls[0]![0] as Payload
     expect(payload.files).toEqual([
-      { path: 'references/guide.md', content: '# Guide' },
-      { path: 'scripts/new-script.sh', content: '' },
+      { path: 'references/guide.md', content: '# Guide', encoding: 'utf8' },
+      { path: 'scripts/new-script.sh', content: '', encoding: 'utf8' },
     ])
-    expect(wrapper.find('[data-testid="skill-files-help"]').text()).toContain('256 KB')
+    expect(wrapper.find('[data-testid="skill-files-help"]').text()).toContain('512 KB')
   })
 
   it('loads existing files into the form and removes them', async () => {
@@ -54,8 +51,9 @@ describe('SkillEditorForm supporting documents', () => {
     const wrapper = mount(SkillEditorForm, {
       props: { title: 'Edit skill', initialSkill: SKILL, onSubmit },
     })
-    expect(wrapper.findAll('[data-skill-file-path]')).toHaveLength(2)
+    expect(wrapper.findAll('[data-tree-item]')).toHaveLength(3)
 
+    await wrapper.find('[data-tree-item="references/guide.md"]').trigger('click')
     await wrapper.find('[data-action="remove-file-0"]').trigger('click')
     await wrapper.find('form').trigger('submit.prevent')
     await flushPromises()
@@ -68,7 +66,7 @@ describe('SkillEditorForm supporting documents', () => {
     const wrapper = mount(SkillEditorForm, { props: { title: 'Create skill', onSubmit } })
 
     await wrapper.find('[data-action="add-reference"]').trigger('click')
-    await wrapper.find('[data-skill-file-path]').setValue('README.md')
+    await wrapper.find('[data-skill-file-path]').setValue('../secret.txt')
     await wrapper.find('form').trigger('submit.prevent')
     await flushPromises()
     expect(wrapper.find('[data-testid="skill-form-error"]').text()).toContain('Invalid file path')

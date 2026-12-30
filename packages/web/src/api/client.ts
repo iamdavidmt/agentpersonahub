@@ -93,6 +93,12 @@ export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body: unknown) =>
     request<T>(path, { method: 'POST', body: JSON.stringify(body) }),
+  postBinary: <T>(path: string, body: ArrayBuffer | Uint8Array, contentType = 'application/zip') =>
+    request<T>(path, {
+      method: 'POST',
+      headers: { 'Content-Type': contentType },
+      body: body as BodyInit,
+    }),
   put: <T>(path: string, body: unknown) =>
     request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),

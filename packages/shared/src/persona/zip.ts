@@ -26,7 +26,7 @@ const DOS_TIME = 0
 const DOS_DATE = (0 << 9) | (1 << 5) | 1 // 1980-01-01
 const UTF8_FLAG = 0x0800
 
-export function zipStore(files: Record<string, string>): Uint8Array {
+export function zipStore(files: Record<string, string | Uint8Array>): Uint8Array {
   const encoder = new TextEncoder()
   const names = Object.keys(files).sort()
   const chunks: Uint8Array[] = []
@@ -35,7 +35,8 @@ export function zipStore(files: Record<string, string>): Uint8Array {
 
   for (const name of names) {
     const nameBytes = encoder.encode(name)
-    const data = encoder.encode(files[name]!)
+    const raw = files[name]!
+    const data = typeof raw === 'string' ? encoder.encode(raw) : raw
     const crc = crc32(data)
 
     const local = new Uint8Array(30)
