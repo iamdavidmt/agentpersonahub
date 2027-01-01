@@ -1,4 +1,4 @@
-# Universal Persona Persona Specification & Distribution
+# Universal Agent Persona Specification & Distribution
 
 **Define an agent once. Use it anywhere.** A persona created in AgentHub is a
 canonical, harness-independent document. Harnesses (OpenCode, OpenClaw,
