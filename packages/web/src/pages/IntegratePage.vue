@@ -63,6 +63,21 @@ import { AGENTHUB_MCP_SKILL_HANDLE } from '@agenthub/shared'
           </dd>
         </div>
         <div>
+          <dt class="font-medium">Discover skills automatically (MCP tools &amp; MCP Skills extension)</dt>
+          <dd class="mt-1 text-muted-foreground">
+            Agents automatically check <span class="font-mono text-xs">list_skills</span> and
+            <span class="font-mono text-xs">search_personas</span> when a task could benefit from
+            a specialised skill or persona (and check <span class="font-mono text-xs">get_workspace_context</span>
+            when connected to a workspace) — without requiring you to mention Agent Persona Hub.
+            Compatible hosts can also use the official MCP Skills extension
+            (<span class="font-mono text-xs">io.modelcontextprotocol/skills</span>):
+            <span class="font-mono text-xs">skills/list</span>,
+            <span class="font-mono text-xs">skills/get</span>, and
+            <span class="font-mono text-xs">resources/read</span> on
+            <span class="font-mono text-xs">skill://&lt;username&gt;/&lt;slug&gt;/SKILL.md</span> URIs.
+          </dd>
+        </div>
+        <div>
           <dt class="font-medium">Discover personas</dt>
           <dd class="mt-1 text-muted-foreground">
             Read the <span class="font-mono text-xs">personas://catalog</span> resource, or call

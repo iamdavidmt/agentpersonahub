@@ -198,8 +198,10 @@ onMounted(async () => {
           expected, not an error), and if <span class="font-mono text-xs">get_skill</span> reports
           it not found the agent continues with the llms.txt instructions instead of stopping.
           The agent then follows the official <span class="font-medium text-foreground">Using Agent Persona Hub</span>
-          skill to discover, use, create and change personas and skills — identifying
-          itself with a username that is recorded in the audit log.
+          skill to automatically discover relevant skills and personas whenever you ask for a task
+          (and check workspace personas/instructions when connected to a workspace), as well as
+          create and change personas and skills — identifying itself with a username that is recorded
+          in the audit log.
         </li>
         <li>
           <span class="font-medium text-foreground">4. Verify the connection.</span>

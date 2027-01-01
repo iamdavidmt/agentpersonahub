@@ -204,4 +204,5 @@ Authoring: pass `files: [{path, content, encoding?}]` on create/update (MCP `cre
 API/MCP surfaces:
 - REST: `POST/PUT /skills` accept `files`; `GET /skills/:id/files` and `GET/PUT/DELETE /skills/:id/files/*` manage individual files; `GET /skills/:id/export?format=json|zip|markdown&portable=true`; `POST /skills/import` (JSON or ZIP); `POST /skills/import/github` (public GitHub repo/subdirectory snapshot)
 - MCP: `create_skill`/`update_skill` accept `files`; `get_skill` (with optional `compact: true`), `list_skill_files`, `get_skill_file`, `export_skill_bundle`, `import_skill_bundle`, and `skills://{username}/{slug}/manifest` + `skills://{username}/{slug}/files/{+path}` resources
-- Persona-facing help: `GET /llms.txt` and the installed `agentpersonahub/using-agent-persona-hub` bootstrap skill document the same rules and tool names.
+- Official MCP Skills extension (`io.modelcontextprotocol/skills`): `skills/list` (with `frontmatter` and SHA-256 `resources` manifests), `skills/get`, and `resources/read` on `skill://{username}/{slug}/SKILL.md` and supporting file URIs (all confined to the caller's active workspace context)
+- Persona-facing help: `GET /llms.txt` and the installed `agentpersonahub/using-agent-persona-hub` bootstrap skill document the same rules, automatic persona/skill discovery on user tasks, and tool names.

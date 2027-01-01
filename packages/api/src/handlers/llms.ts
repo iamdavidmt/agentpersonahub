@@ -81,6 +81,25 @@ getting-started skill before doing other work:
   continue with these llms.txt instructions directly — they summarise the
   same rules. Everything below still applies.
 
+## Automatic discovery on user tasks
+
+Do not wait for the user to mention Agent Persona Hub. Whenever a user
+requests a task:
+
+1. Assess whether a specialised persona or skill could improve the task.
+   If your connection has an active workspace (\`get_active_workspace\`),
+   check \`get_workspace_context\` and any workspace-scoped personas/skills.
+2. Discover relevant skills with \`list_skills\` (or the MCP Skills
+   extension \`skills/list\`) and relevant personas with
+   \`search_personas\` / \`list_personas\`.
+3. Select only the most relevant results — do not load all available
+   skills or activate irrelevant capabilities.
+4. Retrieve full instructions with \`get_skill\` (or \`skills/get\` +
+   \`resources/read\`) and \`get_persona\` / \`load_persona\`, then apply them.
+5. If no relevant capability exists, proceed normally, and avoid repeatedly
+   searching for the same task within the same conversation unless context
+   changes.
+
 ## Workspaces: global vs workspace-scoped assets
 
 Personas and skills are either **global** (the shared library, available
@@ -201,6 +220,7 @@ For progressive disclosure on large skill packages:
 - Pass \`compact: true\` to \`get_skill\` to omit file payloads and get \`fileManifest\` metadata.
 - Use \`list_skill_files\` to inspect file metadata, and \`get_skill_file\` (with \`path\`, including \`"SKILL.md"\`, and optional \`revision\`) to fetch one file on demand.
 - Resources \`skills://<username>/<slug>/manifest\` and \`skills://<username>/<slug>/files/<path>\` are also available.
+- Official MCP Skills extension (\`io.modelcontextprotocol/skills\`): \`skills/list\` discovers available skills with \`frontmatter\` and SHA-256 \`resources\` manifests, \`skills/get\` retrieves a single skill by \`skill://<username>/<slug>/SKILL.md\` URI, and \`resources/read\` reads \`skill://<username>/<slug>/SKILL.md\` and supporting file URIs.
 
 Write references to bundled files in \`instructions\` (e.g. "See
 \`references/guide.md\`") so readers know what to open.

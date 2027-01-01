@@ -88,6 +88,25 @@ You are connected to Agent Persona Hub over MCP (Streamable HTTP, or stdio in lo
 
 5. Workspaces: a workspace is the business/project context agents operate in. Personas and skills are either global (shared library) or workspace-scoped to one workspace. Your connection's active workspace (X-Workspace-Id header / AGENTPERSONAHUB_WORKSPACE_ID) determines what you can see: global assets plus your active workspace's assets — never another workspace's, even by id. Call get_active_workspace to discover the current context and select_workspace to switch to a workspace; on stateless HTTP MCP, keep sending X-Workspace-Id for a persistent context (a tool-based selection applies to the current request only). New items default to the active workspace (global when there is none); pass workspaceId/scope to create_persona / create_skill only to deliberately choose another valid destination. To customise a global asset for a workspace, clone it: clone_persona / clone_skill create an independent copy there (keeping sourceAssetId/sourceVersion/clonedAt provenance) that you can edit without touching the global original — never assume later global changes flow into an existing clone. get_workspace_context returns the active workspace's instructions; workspace context is separate from persona/skill definitions and never modifies them. Manage workspaces with list_workspaces / get_workspace / create_workspace / update_workspace / delete_workspace (deletion needs confirm, and cascade while the workspace still holds assets).
 
+## Automatic Persona and Skill Discovery
+
+When receiving a user request:
+
+1. Assess whether a specialised persona or skill could improve the task. If the connection is in an active workspace (check get_active_workspace), also check get_workspace_context and workspace-scoped personas/skills.
+2. For relevant tasks, discover available skills using list_skills (or the MCP Skills extension skills/list).
+3. Discover relevant personas using search_personas (or list_personas) when specialised expertise or behaviour would benefit the task, or when a workspace is connected to a persona.
+4. Select the most relevant results.
+5. Retrieve their full instructions using get_skill (or skills/get + resources/read) and get_persona (or load_persona / personas://<slug>/persona).
+6. Apply the retrieved instructions when responding.
+
+Rules:
+- Never require users to mention Agent Persona Hub.
+- Don't load all available skills.
+- Don't activate irrelevant capabilities.
+- Respect activation preferences.
+- If no relevant capability exists, proceed normally.
+- Avoid repeatedly searching for the same task within the same conversation unless context changes.
+
 ## Skills with supporting documents
 
 A skill can bundle text (utf8) and binary (base64) files alongside its instructions (exported as SKILL.md): references/*, scripts/*, assets/*, or any safe nested relative path. Pass them as files: [{ "path": "references/guide.md", "content": "…", "encoding": "utf8" }] to create_skill, or pass files to update_skill to replace the whole set.
@@ -95,7 +114,7 @@ A skill can bundle text (utf8) and binary (base64) files alongside its instructi
 For progressive disclosure on large skill packages:
 - Call get_skill with compact: true to omit file payloads and receive fileManifest metadata (path, encoding, mimeType, size, hash).
 - Call list_skill_files to inspect a skill's package file manifest, or get_skill_file (with path, including "SKILL.md", and optional revision) to fetch a single file on demand.
-- You can also read skills://<username>/<slug>/manifest and skills://<username>/<slug>/files/<path> MCP resources.
+- You can also read skills://<username>/<slug>/manifest and skills://<username>/<slug>/files/<path> MCP resources, or use the official MCP Skills extension (io.modelcontextprotocol/skills: skills/list, skills/get, and resources/read on skill://<username>/<slug>/SKILL.md and supporting file URIs).
 
 Rules: safe relative paths only (arbitrary nested directories allowed, such as references/, scripts/, assets/) — no .., absolute paths or backslashes; at most 64 files, 512 KB per file and 4 MB total. Invalid paths are rejected with a validation error. Skills without supporting files keep working exactly as before; write references to bundled files in instructions (for example "See references/guide.md") so readers know what to open.
 
@@ -105,7 +124,7 @@ export_skill_bundle returns a files map with SKILL.md (frontmatter + body), mani
 
 Personas: list_persona_records, get_persona_record, create_persona, update_persona, delete_persona, get_persona_bundle, import_persona_bundle, clone_persona.
 Personas: list_personas, search_personas, get_persona, get_persona_file, get_persona_bundle; resources personas://...; prompts get_started, load_persona.
-Skills: list_skills, get_skill (supports compact: true), list_skill_files, get_skill_file, create_skill, update_skill, delete_skill, clone_skill, export_skill_bundle, import_skill_bundle; resources skills://<username>/<slug>/manifest, skills://<username>/<slug>/files/<path>.
+Skills: list_skills, get_skill (supports compact: true), list_skill_files, get_skill_file, create_skill, update_skill, delete_skill, clone_skill, export_skill_bundle, import_skill_bundle; resources skills://<username>/<slug>/manifest, skills://<username>/<slug>/files/<path>, skill://<username>/<slug>/SKILL.md; MCP Skills extension (skills/list, skills/get, resources/read).
 Workspaces: get_active_workspace, select_workspace, list_workspaces, get_workspace, create_workspace, update_workspace, delete_workspace, get_workspace_context.
 
 Everything created or changed through MCP is immediately visible over REST and in the web UI, and vice versa. If a tool you expect is missing, you are probably not connected to this MCP server — reconnect (see llms.txt on the same host as the MCP endpoint) rather than guessing an API.`,
