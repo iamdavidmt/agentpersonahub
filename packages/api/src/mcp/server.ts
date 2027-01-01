@@ -21,6 +21,7 @@ import {
   SKILL_FILES_GUIDANCE,
 } from '@agenthub/shared'
 import { resolveAppVersion } from '../version.js'
+import { MCP_SKILLS_EXTENSION_ID, registerSkillsExtension } from './skillsExtension.js'
 
 /**
  * Sent as the MCP initialize `instructions`, so a newly connected agent is
@@ -31,6 +32,7 @@ const MCP_SERVER_INSTRUCTIONS = [
   'Agent Persona Hub is a self-hosted registry of portable AI agent personas and reusable skills.',
   'There are no accounts or permissions: you identify yourself with the username on this connection (X-Username header / AGENTPERSONAHUB_USERNAME), which is stamped on items you create and recorded in the audit log for every mutation.',
   `FIRST STEP: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" to read the official "${AGENTHUB_MCP_SKILL.name}" getting-started skill, then follow its instructions for all other Agent Persona Hub work. Skip only if you have already read it in this session. If get_skill reports it not found, continue with the llms.txt instructions on the same host instead of stopping.`,
+  'AUTOMATIC DISCOVERY: Whenever a user requests a task, do not wait for them to mention Agent Persona Hub — assess whether a specialised skill or persona could improve the task, discover relevant skills via list_skills (or the MCP Skills extension skills/list) and personas via search_personas/list_personas, and retrieve only the most relevant ones with get_skill / get_persona. If your connection has an active workspace, also check get_workspace_context and workspace-scoped personas.',
   'A fresh instance starts empty — no personas or skills yet apart from that getting-started skill — so empty list_persona_records/list_skills results are expected, not an error; create the first item with create_persona/create_skill when your task needs one.',
   'Assets are global or scoped to one workspace. Your connection may carry an active workspace (X-Workspace-Id header / AGENTPERSONAHUB_WORKSPACE_ID): then you see global assets plus that workspace\'s, and its instructions via get_workspace_context — never another workspace\'s assets or instructions. Use get_active_workspace and select_workspace to discover/switch workspace context during a session. Clone global assets into a workspace with clone_persona/clone_skill to customise them independently.',
   'Within a workspace anyone may read and change any item (changes are audit-logged).',
@@ -187,7 +189,16 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
   const ctx: WorkspaceContext = opts.workspaceId ? { workspaceId: opts.workspaceId } : {}
   const server = new McpServer(
     { name: 'agent-persona-hub', version: resolveAppVersion() },
-    { instructions: MCP_SERVER_INSTRUCTIONS },
+    {
+      instructions: MCP_SERVER_INSTRUCTIONS,
+      capabilities: {
+        extensions: {
+          [MCP_SKILLS_EXTENSION_ID]: {
+            directoryRead: false,
+          },
+        },
+      },
+    },
   )
 
   /** Workspace instructions are context: only served inside that workspace. */
@@ -1228,7 +1239,7 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
             'Get started with Agent Persona Hub:',
             '',
             `1. Read the official getting-started skill: call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" ("${AGENTHUB_MCP_SKILL.name}").`,
-            '2. Follow its instructions: identify with a stable username (stamped as creator and audit-logged), discover with list_*/get_*, save with create_*/update_*/delete_*, and adopt personas via the personas:// resources / load_persona prompt without granting them extra permissions.',
+            '2. Follow its instructions: identify with a stable username (stamped as creator and audit-logged), automatically discover relevant skills (list_skills / skills/list) and personas (search_personas / get_persona) on user tasks and workspace context (get_workspace_context) when in a workspace, save with create_*/update_*/delete_*, and adopt personas via the personas:// resources / load_persona prompt without granting them extra permissions.',
             '3. If get_skill says the skill is not found, or list_persona_records/list_skills come back empty (a fresh instance starts with no personas or skills yet apart from the getting-started skill — that is expected, not an error), continue rather than stopping: fetch llms.txt from the same host as this MCP endpoint and follow those instructions, creating the first persona/skill with create_persona/create_skill when the task needs one.',
             'If you already have Agent Persona Hub MCP tools in this session, use them directly — don\'t set up another connection.',
           ].join('\n'),
@@ -1330,6 +1341,17 @@ export function createMcpServer(registry: Registry, username: string, opts: McpS
       }
     },
   )
+
+  registerSkillsExtension(server, {
+    listVisibleSkills: () => registry.listSkills({}, ctx),
+    resolveSkill: async (ref) => {
+      if (ref.username) {
+        const resolved = await resolveSkillRef(ref)
+        return 'error' in resolved ? undefined : resolved.skill
+      }
+      return (await registry.listSkills({}, ctx)).find((s) => s.slug === ref.slug)
+    },
+  })
 
   return server
 }

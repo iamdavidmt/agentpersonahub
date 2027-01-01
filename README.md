@@ -290,6 +290,11 @@ Personas are also exposed as read-only MCP resources
 (`personas://catalog`, `personas://<slug>/manifest|persona|identity|personality|audience|instructions`)
 and prompts (`get_started`, `load_persona`) — see
 [`docs/persona-spec.md`](docs/persona-spec.md#6-mcp-distribution).
+Skills are also exposed via the official MCP Skills extension
+(`io.modelcontextprotocol/skills`: `skills/list`, `skills/get`, and
+`resources/read` on `skill://<username>/<slug>/SKILL.md` and supporting file
+URIs), alongside automatic persona and skill discovery instructions in
+`agentpersonahub/using-agent-persona-hub`, MCP `instructions`, and `llms.txt`.
 
 Everything created through MCP is immediately visible in the web UI and REST
 API (same registry), and vice versa.

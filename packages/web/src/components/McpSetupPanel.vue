@@ -36,7 +36,8 @@ async function copyInstructions(): Promise<void> {
       `Visit this page ${llmsUrl.value} and follow its instructions to connect to Agent Persona Hub MCP. ` +
       `Once connected, immediately call get_skill with username "${AGENTHUB_MCP_SKILL.username}" and slug "${AGENTHUB_MCP_SKILL.slug}" ` +
       `to read the "${AGENTHUB_MCP_SKILL.name}" getting-started skill (${AGENTHUB_MCP_SKILL_HANDLE}) before using other Agent Persona Hub tools. ` +
-      `If get_skill reports the skill is not found, or list_persona_records/list_skills are empty (a fresh instance starts with no personas or skills yet apart from that skill), do not stop: continue with the llms.txt instructions directly.`,
+      `If get_skill reports the skill is not found, or list_persona_records/list_skills are empty (a fresh instance starts with no personas or skills yet apart from that skill), do not stop: continue with the llms.txt instructions directly. ` +
+      `When a user requests a task — or when connected to a workspace with scoped personas or instructions — automatically discover and apply relevant skills (list_skills / skills/list) and personas (search_personas / get_persona) without requiring the user to mention Agent Persona Hub.`,
     )
     copied.value = true
     setTimeout(() => { copied.value = false }, 2000)
