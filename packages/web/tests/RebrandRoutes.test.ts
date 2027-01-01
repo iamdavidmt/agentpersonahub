@@ -67,6 +67,7 @@ describe('legacy routes redirect to new homes', () => {
 describe('AppNav links reflect new structure', () => {
   it('shows Personas, Skills, Workspaces, Integrate, Audit log', () => {
     const wrapper = mount(AppNav, { global: { plugins: [router] } })
+    expect(wrapper.text()).toContain('Agent Persona Hub')
     const links = wrapper.findAll('a')
     const byText = (text: string) => links.find((a) => a.text().trim() === text)
 
